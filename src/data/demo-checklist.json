@@ -1,0 +1,445 @@
+{
+  "id": "capo-demo-ficticio-v1",
+  "sourceFile": "Catálogo ficticio de demostración",
+  "sourceSheet": "ckeck list",
+  "confirmedBy": "Contenido ficticio",
+  "sectors": [
+    "cajas",
+    "salon",
+    "deposito",
+    "mantenimiento",
+    "sistema"
+  ],
+  "controls": [
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 01",
+      "description": "",
+      "sourceRow": 4,
+      "sourceSheet": "ckeck list",
+      "order": 0
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 02",
+      "description": "",
+      "sourceRow": 5,
+      "sourceSheet": "ckeck list",
+      "order": 1
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 03",
+      "description": "",
+      "sourceRow": 6,
+      "sourceSheet": "ckeck list",
+      "order": 2
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 04",
+      "description": "",
+      "sourceRow": 7,
+      "sourceSheet": "ckeck list",
+      "order": 3
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 05",
+      "description": "",
+      "sourceRow": 8,
+      "sourceSheet": "ckeck list",
+      "order": 4
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 06",
+      "description": "",
+      "sourceRow": 9,
+      "sourceSheet": "ckeck list",
+      "order": 5
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 07",
+      "description": "",
+      "sourceRow": 10,
+      "sourceSheet": "ckeck list",
+      "order": 6
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 08",
+      "description": "",
+      "sourceRow": 11,
+      "sourceSheet": "ckeck list",
+      "order": 7
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 09",
+      "description": "",
+      "sourceRow": 12,
+      "sourceSheet": "ckeck list",
+      "order": 8
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 10",
+      "description": "",
+      "sourceRow": 13,
+      "sourceSheet": "ckeck list",
+      "order": 9
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 11",
+      "description": "",
+      "sourceRow": 14,
+      "sourceSheet": "ckeck list",
+      "order": 10
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 12",
+      "description": "",
+      "sourceRow": 15,
+      "sourceSheet": "ckeck list",
+      "order": 11
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 13",
+      "description": "",
+      "sourceRow": 16,
+      "sourceSheet": "ckeck list",
+      "order": 12
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 14",
+      "description": "",
+      "sourceRow": 17,
+      "sourceSheet": "ckeck list",
+      "order": 13
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 15",
+      "description": "",
+      "sourceRow": 18,
+      "sourceSheet": "ckeck list",
+      "order": 14
+    },
+    {
+      "sector": "cajas",
+      "name": "DEMO · Ejercicio 16",
+      "description": "",
+      "sourceRow": 19,
+      "sourceSheet": "ckeck list",
+      "order": 15
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 17",
+      "description": "",
+      "sourceRow": 22,
+      "sourceSheet": "ckeck list",
+      "order": 16
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 18",
+      "description": "",
+      "sourceRow": 23,
+      "sourceSheet": "ckeck list",
+      "order": 17
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 19",
+      "description": "",
+      "sourceRow": 24,
+      "sourceSheet": "ckeck list",
+      "order": 18
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 20",
+      "description": "",
+      "sourceRow": 25,
+      "sourceSheet": "ckeck list",
+      "order": 19
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 21",
+      "description": "",
+      "sourceRow": 26,
+      "sourceSheet": "ckeck list",
+      "order": 20
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 22",
+      "description": "",
+      "sourceRow": 27,
+      "sourceSheet": "ckeck list",
+      "order": 21
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 23",
+      "description": "",
+      "sourceRow": 28,
+      "sourceSheet": "ckeck list",
+      "order": 22
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 24",
+      "description": "",
+      "sourceRow": 29,
+      "sourceSheet": "ckeck list",
+      "order": 23
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 25",
+      "description": "",
+      "sourceRow": 30,
+      "sourceSheet": "ckeck list",
+      "order": 24
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 26",
+      "description": "",
+      "sourceRow": 31,
+      "sourceSheet": "ckeck list",
+      "order": 25
+    },
+    {
+      "sector": "salon",
+      "name": "DEMO · Ejercicio 27",
+      "description": "",
+      "sourceRow": 32,
+      "sourceSheet": "ckeck list",
+      "order": 26
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 28",
+      "description": "",
+      "sourceRow": 36,
+      "sourceSheet": "ckeck list",
+      "order": 27
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 29",
+      "description": "",
+      "sourceRow": 37,
+      "sourceSheet": "ckeck list",
+      "order": 28
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 30",
+      "description": "",
+      "sourceRow": 38,
+      "sourceSheet": "ckeck list",
+      "order": 29
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 31",
+      "description": "",
+      "sourceRow": 39,
+      "sourceSheet": "ckeck list",
+      "order": 30
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 32",
+      "description": "",
+      "sourceRow": 40,
+      "sourceSheet": "ckeck list",
+      "order": 31
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 33",
+      "description": "",
+      "sourceRow": 41,
+      "sourceSheet": "ckeck list",
+      "order": 32
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 34",
+      "description": "",
+      "sourceRow": 42,
+      "sourceSheet": "ckeck list",
+      "order": 33
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 35",
+      "description": "",
+      "sourceRow": 43,
+      "sourceSheet": "ckeck list",
+      "order": 34
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 36",
+      "description": "",
+      "sourceRow": 44,
+      "sourceSheet": "ckeck list",
+      "order": 35
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 37",
+      "description": "",
+      "sourceRow": 45,
+      "sourceSheet": "ckeck list",
+      "order": 36
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 38",
+      "description": "",
+      "sourceRow": 46,
+      "sourceSheet": "ckeck list",
+      "order": 37
+    },
+    {
+      "sector": "deposito",
+      "name": "DEMO · Ejercicio 39",
+      "description": "",
+      "sourceRow": 47,
+      "sourceSheet": "ckeck list",
+      "order": 38
+    },
+    {
+      "sector": "mantenimiento",
+      "name": "DEMO · Ejercicio 40",
+      "description": "",
+      "sourceRow": 51,
+      "sourceSheet": "ckeck list",
+      "order": 39
+    },
+    {
+      "sector": "mantenimiento",
+      "name": "DEMO · Ejercicio 41",
+      "description": "",
+      "sourceRow": 52,
+      "sourceSheet": "ckeck list",
+      "order": 40
+    },
+    {
+      "sector": "mantenimiento",
+      "name": "DEMO · Ejercicio 42",
+      "description": "",
+      "sourceRow": 53,
+      "sourceSheet": "ckeck list",
+      "order": 41
+    },
+    {
+      "sector": "mantenimiento",
+      "name": "DEMO · Ejercicio 43",
+      "description": "",
+      "sourceRow": 54,
+      "sourceSheet": "ckeck list",
+      "order": 42
+    },
+    {
+      "sector": "mantenimiento",
+      "name": "DEMO · Ejercicio 44",
+      "description": "",
+      "sourceRow": 55,
+      "sourceSheet": "ckeck list",
+      "order": 43
+    },
+    {
+      "sector": "mantenimiento",
+      "name": "DEMO · Ejercicio 45",
+      "description": "",
+      "sourceRow": 56,
+      "sourceSheet": "ckeck list",
+      "order": 44
+    },
+    {
+      "sector": "mantenimiento",
+      "name": "DEMO · Ejercicio 46",
+      "description": "",
+      "sourceRow": 57,
+      "sourceSheet": "ckeck list",
+      "order": 45
+    },
+    {
+      "sector": "sistema",
+      "name": "DEMO · Ejercicio 47",
+      "description": "",
+      "sourceRow": 60,
+      "sourceSheet": "ckeck list",
+      "order": 46
+    },
+    {
+      "sector": "sistema",
+      "name": "DEMO · Ejercicio 48",
+      "description": "",
+      "sourceRow": 61,
+      "sourceSheet": "ckeck list",
+      "order": 47
+    },
+    {
+      "sector": "sistema",
+      "name": "DEMO · Ejercicio 49",
+      "description": "",
+      "sourceRow": 62,
+      "sourceSheet": "ckeck list",
+      "order": 48
+    },
+    {
+      "sector": "sistema",
+      "name": "DEMO · Ejercicio 50",
+      "description": "",
+      "sourceRow": 63,
+      "sourceSheet": "ckeck list",
+      "order": 49
+    },
+    {
+      "sector": "sistema",
+      "name": "DEMO · Ejercicio 51",
+      "description": "",
+      "sourceRow": 64,
+      "sourceSheet": "ckeck list",
+      "order": 50
+    }
+  ],
+  "cronogramaHeaders": [
+    [
+      null,
+      null,
+      null,
+      "caja",
+      "salon",
+      "deposito",
+      "sistema",
+      "mantenimiento"
+    ],
+    [
+      "fecha",
+      null,
+      "sucursal",
+      "observaciones",
+      "observaciones",
+      "observaciones",
+      "observaciones",
+      "observaciones"
+    ]
+  ]
+}

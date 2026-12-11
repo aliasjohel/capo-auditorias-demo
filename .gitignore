@@ -1,0 +1,12 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+_backups/
+_work/
+entrega/
+.env*
+*.xlsx
+*.zip
+*.log
+check-github.cjs
