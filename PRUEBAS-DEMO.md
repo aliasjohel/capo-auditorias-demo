@@ -4,7 +4,7 @@ Fecha: 11 de diciembre de 2026.
 
 ## Regresión
 
-34 pruebas de lógica aprobadas. Suite de navegador: 24 casos en Edge y dos en Chrome; todos los casos quedaron aprobados después de verificar las correcciones. Incluyen filtros, finalización, equivalencias, antecedentes, pendientes, fotografía, dictado simulado, firma táctil, informes, impresión, Excel e importación. Los tests usan datos ficticios y perfiles temporales.
+34 pruebas de lógica aprobadas. Suite de navegador: 24 casos en Edge y dos en Chrome; 26 de 26 aprobadas en una ejecución completa. Incluyen filtros, finalización, equivalencias, antecedentes, pendientes, fotografía, dictado simulado, firma táctil, informes, impresión, Excel e importación. Los tests usan datos ficticios y perfiles temporales.
 
 ## Persistencia
 
@@ -12,7 +12,7 @@ IndexedDB, recarga, respaldo/restauración sin duplicados y conflicto entre vent
 
 ## Instalación
 
-Chrome con perfiles persistentes temporales: manifiesto válido, iconos disponibles y cero errores de instalabilidad mediante DevTools. Comprobado en Windows y con emulación móvil de Android (agente de usuario, viewport y tacto). Instalación limpia: 51 ejercicios ficticios, cinco sectores, cero sucursales y cero auditorías. La emulación no sustituye la instalación en un teléfono físico.
+Chrome con perfiles persistentes temporales: manifiesto válido, iconos disponibles y cero errores de instalabilidad mediante DevTools. Comprobado en Windows y con emulación móvil de Android (agente de usuario, viewport y tacto). Instalación limpia: 51 ejercicios ficticios, cinco sectores, cero sucursales y cero auditorías. La emulación no sustituye la instalación en un teléfono físico. La URL pública también pasó la comprobación de instalabilidad. El intento de alta nativa automatizada mediante PWA.install devolvió «Couldn’t fetch install info»; no se considera validada la instalación nativa ni la apertura desde el sistema operativo de Windows.
 
 ## Actualización y offline
 
@@ -24,4 +24,4 @@ Repositorio nuevo, sin historial del proyecto interno. Catálogo ficticio separa
 
 ## Límites
 
-Pendiente comprobar instalación y permisos de cámara/micrófono en un Android físico. El dictado automatizado se prueba con simulación; la disponibilidad real depende del navegador y puede necesitar internet. Sin autenticación ni sincronización remota. El navegador puede borrar almacenamiento por limpieza o falta de espacio: exportar respaldos externos. Mantener la URL, el dispositivo y el perfil; los datos de localhost no migran automáticamente a Pages. Icono definitivo y checklist operativo público pendientes de autorización.
+Pendiente comprobar instalación nativa en Windows y Android físico, y permisos reales de cámara/micrófono. El dictado automatizado se prueba con simulación; la disponibilidad real depende del navegador y puede necesitar internet. Sin autenticación ni sincronización remota. El navegador puede borrar almacenamiento por limpieza o falta de espacio: exportar respaldos externos. Mantener la URL, el dispositivo y el perfil; los datos de localhost no migran automáticamente a Pages. Icono definitivo y checklist operativo público pendientes de autorización.
