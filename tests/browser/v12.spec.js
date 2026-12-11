@@ -600,7 +600,7 @@ test("impresión profesional incluye fotos y referencias y respeta el sector sel
 test("actualización real del service worker conserva el borrador e IndexedDB", async ({
   page: p,
 }) => {
-  let revision = 1;
+  let revision = 1, incomplete = false;
   const root = path.resolve("dist");
   const server = http.createServer(async (req, res) => {
     try {
@@ -610,6 +610,7 @@ test("actualización real del service worker conserva el borrador e IndexedDB", 
           pathname === "/" ? "index.html" : pathname.slice(1),
         );
       let bytes = await readFile(filename);
+      if (incomplete && pathname === '/index.html') bytes=Buffer.from(bytes.toString()+'<!-- incomplete rollout -->');
       if (pathname === "/sw.js")
         bytes = Buffer.from(
           bytes
@@ -651,6 +652,20 @@ test("actualización real del service worker conserva el borrador e IndexedDB", 
     const before = JSON.stringify(await getData(p));
     await p.evaluate(async () => (await caches.open('otro-proyecto-no-tocar')).put('/test',new Response('conservar')));
     revision = 2;
+    incomplete = true;
+    await p.evaluate(async()=>{
+      const registration=await navigator.serviceWorker.getRegistration();
+      window.__installOutcome='pending';
+      registration.addEventListener('updatefound',()=>{
+        const worker=registration.installing;
+        worker.addEventListener('statechange',()=>{window.__installOutcome=worker.state});
+      });
+    });
+    await p.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(()=>p.evaluate(()=>window.__installOutcome)).toBe('redundant');
+    await expect(p.locator('#update-banner')).toBeHidden();
+    expect(JSON.stringify(await getData(p))).toBe(before);
+    incomplete = false;
     await p.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(p.locator("#update-banner")).toContainText(
       "Actualización disponible",

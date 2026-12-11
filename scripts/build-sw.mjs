@@ -9,16 +9,20 @@ async function files(dir) {
   }
   return out;
 }
-const paths = await files("dist");
+const paths = (await files("dist")).sort();
 const hash = createHash("sha256");
-for (const p of paths) hash.update(await readFile(p));
+const assets=[];
+for (const p of paths) {
+  const bytes=await readFile(p);
+  hash.update(p).update(bytes);
+  assets.push({url:p.slice(5),integrity:'sha256-'+createHash('sha256').update(bytes).digest('base64')});
+}
 const cache = `capo-shell-${hash.digest("hex").slice(0, 12)}`;
-const urls = paths.map((p) => p.slice(5));
 await writeFile(
   "dist/sw.js",
   `const PREFIX='capo-demo-shell-'+encodeURIComponent(self.registration.scope)+'-';
-const CACHE=PREFIX+${JSON.stringify(cache)};const ASSETS=${JSON.stringify(urls)}.map(p=>new URL(p,self.registration.scope).href);
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
+const CACHE=PREFIX+${JSON.stringify(cache)};const ASSETS=${JSON.stringify(assets)};
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(a=>new Request(new URL(a.url,self.registration.scope),{integrity:a.integrity,cache:'reload'}))))));
 self.addEventListener('message',e=>{if(e.data==='ACTIVATE')e.waitUntil(self.skipWaiting())});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;

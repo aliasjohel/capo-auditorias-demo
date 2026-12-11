@@ -14,7 +14,7 @@ Después de la primera carga completa funciona offline. Cámara y permisos depen
 
 ## Actualizaciones y datos
 
-Se busca una nueva versión al abrir, recuperar conexión, volver a la aplicación y cada minuto mientras esté abierta. El aviso permite **Actualizar ahora** o **Más tarde**. Antes de recargar se espera el guardado; si falla, se bloquea la recarga. Actualizar cambia únicamente los archivos de la app y su caché; mantiene IndexedDB, fotografías, borradores y auditorías.
+Se busca una nueva versión al abrir, recuperar conexión, volver a la aplicación y cada minuto mientras esté abierta. El aviso permite **Actualizar ahora** o **Más tarde**. Antes de recargar se espera el guardado; si falla, se bloquea la recarga. Actualizar cambia únicamente los archivos de la app y su caché; mantiene IndexedDB, fotografías, borradores y auditorías. La descarga verifica SHA-256 de cada archivo: si GitHub aún está propagando la publicación o falta un archivo, la versión incompleta se rechaza y se vuelve a comprobar más adelante.
 
 La base `capo-auditorias-demo` está separada de la instalación local anterior. Mantener siempre la misma URL, cuenta de navegador y dispositivo. Los datos no se transfieren automáticamente desde localhost ni entre dispositivos. Exportar/restaurar respaldos manualmente solo con datos ficticios en esta demo.
 

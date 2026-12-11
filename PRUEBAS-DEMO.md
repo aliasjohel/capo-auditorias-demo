@@ -16,7 +16,7 @@ Chrome con perfiles persistentes temporales: manifiesto válido, iconos disponib
 
 ## Actualización y offline
 
-Service worker real bajo `/capo-auditorias-demo/`: detección automática al recuperar conexión, aviso, «Más tarde», recarga offline y «Actualizar ahora». Conservación exacta del estado completo. Un fallo de escritura simulado bloquea la activación/recarga y conserva la versión guardada. La aplicación y el exportador Excel funcionan sin conexión después de la primera carga.
+Service worker real bajo `/capo-auditorias-demo/`: detección automática al recuperar conexión, aviso, «Más tarde», recarga offline y «Actualizar ahora». Conservación exacta del estado completo. Un fallo de escritura simulado bloquea la activación/recarga y conserva la versión guardada. La aplicación y el exportador Excel funcionan sin conexión después de la primera carga. También se simuló una publicación con HTML desactualizado: la comprobación SHA-256 impide instalar esa mezcla, mantiene la versión activa y permite reintentar cuando todos los archivos están disponibles.
 
 ## Publicación y confidencialidad
 
