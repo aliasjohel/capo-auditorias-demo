@@ -19,6 +19,7 @@ for(const mobile of [false,true]) {
     expect(manifest.m.display).toBe('standalone');
     for(const icon of manifest.m.icons) expect((await context.request.get(new URL(icon.src,manifest.url).href)).ok()).toBe(true);
     const session=await context.newCDPSession(page);
+    expect(new URL((await session.send('Page.getAppId')).appId).pathname).toBe('/capo-auditorias-demo/');
     await session.send('Page.enable');
     await expect.poll(async()=>(await session.send('Page.getInstallabilityErrors')).installabilityErrors).toEqual([]);
     const data=await page.evaluate(()=>new Promise(resolve=>{
