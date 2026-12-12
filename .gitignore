@@ -1,6 +1,10 @@
 node_modules/
 dist/
+dist-v2/
+supabase/.temp/
+supabase/.branches/
 test-results/
+test-results-v2/
 playwright-report/
 _backups/
 _work/

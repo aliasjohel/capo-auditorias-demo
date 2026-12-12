@@ -132,6 +132,9 @@ const icons = {
   LogOut,
 };
 async function boot() {
+  const cloud = import.meta.env.VITE_CAPO_MULTIUSER
+    ? await (await import('./multiuser/runtime.js')).enterWorkspace()
+    : null;
   const $ = (s, root = document) => root.querySelector(s),
     $$ = (s, root = document) => [...root.querySelectorAll(s)];
   const esc = (s) =>
@@ -181,7 +184,7 @@ async function boot() {
     onlyPending = false,
     focusedControlId = null;
   const collapsedControls = new Set();
-  const migration = migrateOfficialChecklist(data);
+  const migration = cloud ? { changed: false } : migrateOfficialChecklist(data);
   if (migration.changed) {
     try {
       const token = await writeData(migration.data, data.token);
@@ -353,6 +356,10 @@ async function boot() {
   }
 
   function render() {
+    if (cloud) {
+      if ((cloud.profile.role !== 'admin' && page === 'settings') || (cloud.profile.role === 'direction' && ['new','audit'].includes(page))) page='home';
+      cloud.store.hold = page === 'audit' && activeId ? `audit:${activeId}` : null;
+    }
     const title =
       page === "audit"
         ? "Auditoría en curso"
@@ -361,6 +368,7 @@ async function boot() {
       `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="Icono CAPO"></span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && data.audits.some((a) => a.status === "draft") ? `<b>${data.audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span><span class="top-avatar">AU</span></div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : backup()}</main><footer><span>CAPO v1.3.1 DEMO · demo.4 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
     decorate();
     updateSave();
+    cloud?.decorate();
   }
   function heading(eyebrow, title, subtitle, actions = "") {
     return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${subtitle}</p></div><div class="heading-actions">${actions}</div></div>`;
@@ -656,7 +664,7 @@ async function boot() {
     };
   }
   function selectedReports(id, includeDrafts = false) {
-    return selectReport(data, filters, {
+    return selectReport(cloud ? {...data,audits:cloud.reportData(data.audits)} : data, filters, {
       ...reportPrefs,
       auditId: id || undefined,
       includeDrafts: includeDrafts || reportPrefs.includeDrafts,
@@ -852,6 +860,7 @@ async function boot() {
     const action = el.dataset.action,
       id = el.dataset.id;
     try {
+      cloud?.assertAction(action);
       if (action === "report-videos") {
         await exportVideos(lastReport || []);
         toast("Videos originales descargados.");
@@ -942,6 +951,7 @@ async function boot() {
         render();
       } else if (action === "report-options") reportOptions(id);
       else if (action === "report-export" || action === "report-share") {
+        await cloud?.assertReport(lastReport || []);
         const mode = await exportExcel(
           lastReport,
           action === "report-share",
@@ -1134,9 +1144,11 @@ async function boot() {
       } else if (action === "export" || action === "share") {
         readReportFilters();
         const reports = selectedReports();
+        await cloud?.assertReport(reports);
         await exportExcel(reports, action === "share", data);
         toast("Informe generado con los filtros seleccionados.");
       } else if (action === "single-export") {
+        await cloud?.assertReport(lastReport || selectedReports(id,true));
         await exportExcel(lastReport || selectedReports(id, true), false, data);
       } else if (
         action === "pdf-download" ||
@@ -1159,6 +1171,7 @@ async function boot() {
         }
         el.disabled = true;
         try {
+          await cloud?.assertReport(reports);
           if (action === "print" && printWindow) {
             await printReportPdf(reports, options, printWindow);
             toast(
@@ -1283,6 +1296,7 @@ async function boot() {
     if (submit) submit.disabled = true;
     const f = new FormData(form);
     try {
+      cloud?.assertForm(form.id);
       if (form.id === "equivalence-form") {
         await saveQueue;
         const next = linkControls(
@@ -1699,6 +1713,13 @@ async function boot() {
     }
   });
   render();
+  cloud?.attach({flush:()=>saveQueue,refresh:async()=>{
+    await saveQueue;
+    if (pendingMedia) return;
+    data=await readData();
+    if (page === 'audit' && (!data.audits.some(a=>a.id===activeId) || cloud.profile.role==='direction')) {page='home';render();return;}
+    if (page !== 'audit' && !document.getElementById('modal').open && !document.activeElement?.matches('input,textarea,select')) render();
+  }});
   function showUpdate() {
     const banner = document.getElementById("update-banner");
     banner.hidden = false;

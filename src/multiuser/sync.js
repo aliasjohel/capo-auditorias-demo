@@ -1,0 +1,277 @@
+import { keyOf, canWrite } from "./model.js";
+import { mediaWire, hydrateRecord, withoutMedia, sha256 } from "./media.js";
+const checked = (result) => {
+  if (result.error) throw result.error;
+  return result.data;
+};
+export class SupabaseRemote {
+  constructor(client) {
+    this.client = client;
+    this.bucket = client.storage.from("capo-evidence");
+  }
+  async profile() {
+    const identity = await this.client.auth.getUser();
+    if (identity.error && [401, 403].includes(identity.error.status))
+      throw Object.assign(
+        Error("Sesión revocada. Los cambios locales se conservan."),
+        { code: "CAPO_UNAUTHORIZED" },
+      );
+    const user = checked(identity).user;
+    const result = await this.client
+      .from("capo_members")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const profile = checked(result);
+    if (!profile?.active)
+      throw Object.assign(Error("Cuenta desactivada o sin autorización."), {
+        code: "CAPO_UNAUTHORIZED",
+      });
+    return {
+      ...profile,
+      branches: checked(
+        await this.client
+          .from("capo_branch_access")
+          .select("*")
+          .eq("user_id", user.id),
+      ),
+    };
+  }
+  async pull() {
+    // Paginate explicitly; Supabase's default 1000-row cap must not lose records.
+    const rows = [];
+    for (let offset = 0; ; offset += 200) {
+      const page = checked(
+        await this.client
+          .from("capo_records")
+          .select("*")
+          .order("kind")
+          .order("id")
+          .range(offset, offset + 199),
+      );
+      rows.push(...page);
+      if (page.length < 200) break;
+    }
+    return Promise.all(rows.map((r) => this.hydrate(r)));
+  }
+  async hydrate(r) {
+    return hydrateRecord(r, async (path) =>
+      checked(await this.bucket.download(path)),
+    );
+  }
+  async usage() {
+    return checked(await this.client.rpc("capo_usage"));
+  }
+  async commit(r) {
+    return checked(
+      await this.client.rpc("capo_commit", {
+        operation_id: r.operation_id,
+        kind: r.kind,
+        id: r.id,
+        branch_id: r.branch_id,
+        payload: r.payload,
+        expected_revision: r.expected_revision,
+        deleted: !!r.deleted,
+      }),
+    );
+  }
+  async upload(path, blob) {
+    const { error } = await this.bucket.upload(path, blob, {
+      contentType: blob.type,
+      upsert: false,
+      cacheControl: "0",
+    });
+    if (error) {
+      // A retry may encounter an already stored immutable object. Verify its bytes.
+      const existing = await this.bucket.download(path);
+      if (existing.error) throw error;
+      if (
+        (await sha256(await existing.data.arrayBuffer())) !== path.split("/")[1]
+      )
+        throw Error("Original remoto inconsistente.");
+    }
+  }
+  subscribe(callback) {
+    const channel = this.client
+      .channel("capo-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "capo_records" },
+        callback,
+      )
+      .subscribe();
+    return () => this.client.removeChannel(channel);
+  }
+}
+export class SyncEngine {
+  constructor(
+    store,
+    remote,
+    {
+      online = () => navigator.onLine,
+      onStatus = () => {},
+      onData = () => {},
+    } = {},
+  ) {
+    Object.assign(this, { store, remote, online, onStatus, onData });
+    this.stopped = false;
+    this.failures = 0;
+  }
+  async status(state, error = "", code = "") {
+    const v = await this.store.get();
+    this.onStatus({
+      state,
+      error,
+      code,
+      pending: v.pending.length,
+      conflicts: v.conflicts.length,
+    });
+  }
+  run() {
+    if (this.stopped) return Promise.resolve();
+    if (this.running) {
+      this.again = true;
+      return this.running;
+    }
+    this.running = this.perform().finally(() => {
+      this.running = null;
+      if (this.again && !this.stopped) {
+        this.again = false;
+        queueMicrotask(() => this.run());
+      }
+    });
+    return this.running;
+  }
+  async perform() {
+    try {
+      if (!this.online()) {
+        const cached = await this.store.get();
+        if (
+          cached.lastAuthorizedAt &&
+          Date.now() - cached.lastAuthorizedAt > 8 * 60 * 60 * 1000
+        )
+          throw Object.assign(
+            Error(
+              "Conectate para volver a verificar el acceso. Los cambios locales se conservan.",
+            ),
+            { code: "CAPO_UNAUTHORIZED" },
+          );
+        await this.status("offline");
+        return;
+      }
+      await this.status("syncing");
+      this.store.profile = await this.remote.profile();
+      await this.store.mutate((v) => {
+        v.profile = this.store.profile;
+        v.lastAuthorizedAt = Date.now();
+      });
+      let v = await this.store.get();
+      for (const queued of v.pending) {
+        if (this.stopped) return;
+        if (
+          queued.after ||
+          v.conflicts.some((c) => keyOf(c.operation) === keyOf(queued))
+        )
+          continue;
+        const operation = await this.store.claim(queued.operation_id);
+        if (!operation) continue;
+        if (!canWrite(this.store.profile, operation))
+          throw Error(
+            "Permisos revocados. Los cambios pendientes permanecen aislados en esta cuenta.",
+          );
+        const { record, files } = await mediaWire(operation);
+        if (files.size && this.remote.usage) {
+          const usage = await this.remote.usage();
+          const bytes = [...files.values()].reduce((n, b) => n + b.size, 0);
+          if (usage.storageBytes + bytes > 0.95 * 1024 ** 3)
+            throw Error(
+              "Se detuvo el envío antes del límite de almacenamiento gratuito. Guardá un respaldo y consultá al administrador; no se contrata espacio automáticamente.",
+            );
+        }
+        if (
+          record.kind === "audit" &&
+          record.expected_revision === 0 &&
+          files.size
+        ) {
+          // Stable reservation id survives interrupted uploads and retried requests.
+          if (!operation.reserve_id) {
+            operation.reserve_id = crypto.randomUUID();
+            await this.store.mutate((x) => {
+              x.pending.find(
+                (p) => p.operation_id === operation.operation_id,
+              ).reserve_id = operation.reserve_id;
+            });
+          }
+          const reserved = await this.remote.commit({
+            ...withoutMedia(record),
+            operation_id: operation.reserve_id,
+          });
+          if (reserved.conflict) {
+            await this.store.conflict(operation, reserved.record);
+            continue;
+          }
+          record.expected_revision = reserved.record.revision;
+        }
+        for (const [path, blob] of files) {
+          if (this.stopped) return;
+          await this.remote.upload(path, blob);
+        }
+        if (this.stopped) return;
+        const result = await this.remote.commit(record);
+        if (result.conflict) {
+          await this.store.conflict(operation, result.record);
+          continue;
+        }
+        await this.store.accept(operation, result.record);
+        v = await this.store.get();
+      }
+      if (this.stopped) return;
+      await this.store.reconcile(await this.remote.pull());
+      this.failures = 0;
+      await this.onData();
+      v = await this.store.get();
+      await this.status(
+        v.conflicts.length
+          ? "conflict"
+          : v.pending.length
+            ? "pending"
+            : "synced",
+      );
+    } catch (e) {
+      if (!this.stopped) {
+        this.failures++;
+        await this.status(
+          "error",
+          e.message || "No se pudo sincronizar.",
+          e.code,
+        );
+        clearTimeout(this.retry);
+        if (!this.stopped)
+          this.retry = setTimeout(
+            () => this.run(),
+            Math.min(60000, 2000 * 2 ** Math.min(this.failures, 5)),
+          );
+      }
+    }
+  }
+  start() {
+    this.unsubscribe = this.remote.subscribe(() => this.run());
+    this.onlineListener = () => this.run();
+    window.addEventListener("online", this.onlineListener);
+    window.addEventListener("offline", this.onlineListener);
+    this.interval = setInterval(() => this.run(), 30000);
+    this.store.onchange = () => this.run();
+    return this.run();
+  }
+  async stop() {
+    this.stopped = true;
+    clearTimeout(this.retry);
+    clearInterval(this.interval);
+    this.unsubscribe?.();
+    if (this.onlineListener) {
+      window.removeEventListener("online", this.onlineListener);
+      window.removeEventListener("offline", this.onlineListener);
+    }
+    await this.running;
+  }
+}

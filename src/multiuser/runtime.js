@@ -1,0 +1,597 @@
+import {
+  PROJECT_REF,
+  dataOf,
+  migrationPreview,
+  applyMigration,
+  keyOf,
+} from "./model.js";
+import {
+  authClient,
+  signIn,
+  recoverPassword,
+  newPassword,
+  consumeAuthLink,
+  offlineSession,
+} from "./auth.js";
+import { AccountStore } from "./local.js";
+import { SupabaseRemote, SyncEngine } from "./sync.js";
+import { useAccountStore } from "../db.js";
+import { validateBackup } from "../domain.js";
+import { verifyVideoIntegrity } from "../video.js";
+import { download } from "../export.js";
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const labels = {
+  synced: "Sincronizado",
+  syncing: "Sincronizando",
+  pending: "Pendiente de sincronización",
+  offline: "Sin conexión",
+  error: "Error de sincronización",
+  conflict: "Conflicto de edición",
+};
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function enterWorkspace() {
+  const root = document.getElementById("app");
+  const config = {
+    projectRef: PROJECT_REF,
+    url: `https://${PROJECT_REF}.supabase.co`,
+    publishableKey: import.meta.env.VITE_CAPO_PUBLISHABLE_KEY,
+  };
+  if (!config.publishableKey) {
+    root.innerHTML =
+      '<main class="card padded auth-card"><h1>CAPO Auditorías · 2.0 candidata</h1><p>Configuración de acceso pendiente. La versión multiusuario todavía no está habilitada.</p><p>Los datos de la DEMO se conservan separados. No se envía información al servidor.</p></main>';
+    await new Promise(() => {});
+  }
+  const initialLink = location.href;
+  const cachedSession = !navigator.onLine ? offlineSession(localStorage) : null;
+  const client = authClient(config),
+    remote = new SupabaseRemote(client);
+  const redirect = new URL("./", location.href).href;
+  let recovery = await consumeAuthLink(client, initialLink);
+  if (recovery) history.replaceState({}, "", redirect);
+  client.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") recovery = true;
+  });
+  const session =
+    cachedSession ||
+    (await Promise.race([
+      client.auth.getSession().then((r) => r.data.session),
+      wait(8000).then(() => null),
+    ]));
+  let current = session;
+  if (!current)
+    current = await new Promise((resolve) => {
+      root.innerHTML = `<main class="card padded auth-card"><img width="80" src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="CAPO"><h1>CAPO Auditorías · 2.0 candidata</h1><p>Acceso exclusivo para cuentas autorizadas.</p><form id="capo-login"><label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password"></label><button class="primary" type="submit">Iniciar sesión</button><button class="secondary" name="recover" type="button">Recuperar contraseña</button><p role="status" id="auth-status"></p></form></main>`;
+      const form = document.getElementById("capo-login"),
+        status = document.getElementById("auth-status");
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const submit = form.querySelector("[type=submit]");
+        submit.disabled = true;
+        try {
+          current = await signIn(client, form.email.value, form.password.value);
+          resolve(current);
+        } catch (err) {
+          status.textContent = err.message;
+        } finally {
+          submit.disabled = false;
+        }
+      };
+      form.elements.recover.onclick = async () => {
+        try {
+          if (!form.email.reportValidity()) return;
+          status.textContent = await recoverPassword(
+            client,
+            form.email.value,
+            redirect,
+          );
+        } catch (e) {
+          status.textContent = e.message;
+        }
+      };
+    });
+  if (recovery || new URL(location.href).searchParams.get("reset") === "1") {
+    await new Promise((resolve) => {
+      root.innerHTML =
+        '<main class="card padded auth-card"><h1>Establecer contraseña</h1><form id="capo-password"><label>Contraseña nueva<input name="password" type="password" minlength="12" autocomplete="new-password" required></label><button class="primary">Guardar contraseña</button><p role="status"></p></form></main>';
+      const f = document.getElementById("capo-password");
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await newPassword(client, f.password.value);
+          history.replaceState({}, "", redirect);
+          resolve();
+        } catch (err) {
+          f.querySelector("[role=status]").textContent = err.message;
+        }
+      };
+    });
+  }
+  // Session identities only choose a namespace. Online authorization always uses
+  // getUser + the database membership; JWT user_metadata is never trusted.
+  const store = new AccountStore(PROJECT_REF, current.user.id, null);
+  if (navigator.onLine) {
+    try {
+      store.profile = await remote.profile();
+      await store.mutate((v) => {
+        v.profile = store.profile;
+        v.lastAuthorizedAt = Date.now();
+      });
+    } catch {
+      root.innerHTML =
+        '<main class="card padded auth-card"><h1>Acceso no autorizado</h1><p>La cuenta está desactivada, no tiene permisos o no se pudo verificar su acceso. Los cambios locales se conservan.</p><button id="capo-change-account">Cambiar cuenta</button></main>';
+      document.getElementById("capo-change-account").onclick = async () => {
+        await client.auth.signOut({ scope: "local" });
+        location.reload();
+      };
+      await new Promise(() => {});
+    }
+  } else {
+    const cached = await store.get();
+    if (
+      !cached.profile?.active ||
+      Date.now() - (cached.lastAuthorizedAt || 0) > 8 * 60 * 60 * 1000
+    )
+      throw Error(
+        "Conectate para verificar la cuenta antes de trabajar offline.",
+      );
+    store.profile = cached.profile;
+  }
+  useAccountStore(store);
+  const panel = document.createElement("section");
+  panel.id = "capo-cloud";
+  panel.className = "cloud-panel";
+  document.body.append(panel);
+  let hooks = {},
+    busy = false,
+    usage = null,
+    notice = "",
+    status = {
+      state: navigator.onLine ? "pending" : "offline",
+      pending: (await store.get()).pending.length,
+      conflicts: 0,
+    };
+  const engine = new SyncEngine(store, remote, {
+    onStatus: (s) => {
+      status = s;
+      renderPanel();
+      if (s.code === "CAPO_UNAUTHORIZED") {
+        engine.stopped = true;
+        clearInterval(engine.interval);
+        engine.unsubscribe?.();
+        store.lock();
+        document.getElementById("modal").close();
+        root.innerHTML =
+          '<main class="auth-card card padded"><h1>Verificación de acceso necesaria</h1><p>La sesión venció o la cuenta ya no está autorizada. Los cambios pendientes permanecen guardados por cuenta.</p><button id="capo-reconnect">Volver a verificar</button></main>';
+        document.getElementById("capo-reconnect").onclick = () =>
+          location.reload();
+      }
+    },
+    onData: async () => {
+      usage = await remote.usage();
+      if (!busy) await hooks.refresh?.();
+    },
+  });
+  async function logout() {
+    busy = true;
+    try {
+      await hooks.flush?.();
+      await engine.stop();
+      store.lock();
+      root.innerHTML = "";
+      document.getElementById("modal").close();
+      await client.auth.signOut({ scope: "local" });
+      location.reload();
+    } catch (e) {
+      busy = false;
+      notice = "No se cerró la sesión: " + e.message;
+      renderPanel();
+    }
+  }
+  function renderPanel() {
+    const expanded = panel.querySelector("details")?.open || false;
+    panel.innerHTML = `<details><summary>${esc(labels[status.state])} · ${status.pending} pendiente(s)${status.conflicts ? ` · ${status.conflicts} conflicto(s)` : ""}</summary><p>${esc(store.profile.display_name)} · ${esc({ admin: "Administrador", auditor: "Auditor", direction: "Dirección" }[store.profile.role])}</p><p>${esc(status.error || notice)}</p><p>Los cambios pendientes se conservan al cerrar sesión. Offline: solo información autorizada previamente, durante un máximo de 8 horas desde su verificación.</p><button id="capo-retry" class="secondary">Reintentar sincronización</button> <button id="capo-conflicts" class="secondary">Revisar conflictos</button> <button id="capo-logout" class="secondary">Cerrar sesión</button>${store.profile.role === "admin" ? '<button id="capo-users" class="secondary">Administrar usuarios</button> <button id="capo-migrate" class="secondary">Migrar respaldo local</button> <button id="capo-remote-backup" class="secondary">Exportar respaldo remoto</button>' : ""}</details>`;
+    panel.querySelector("#capo-retry").onclick = () => engine.run();
+    panel.querySelector("details").open = expanded;
+    if (usage) {
+      const summary = document.createElement("p");
+      summary.textContent = `Evidencias CAPO: ${(usage.storageBytes / 1024 ** 2).toFixed(1)} MB de referencia gratuita de 1024 MB · ${usage.storageObjects} archivos. Tablas CAPO: ${(usage.recordsBytes / 1024 ** 2).toFixed(1)} MB. No incluye tráfico ni el resto del consumo del proyecto.`;
+      if (
+        usage.storageBytes > 0.8 * 1024 ** 3 ||
+        usage.recordsBytes > 0.8 * 500 * 1024 ** 2
+      )
+        summary.textContent +=
+          " Advertencia: consumo próximo al límite gratuito. No se contrata capacidad automáticamente.";
+      panel.querySelector("details").append(summary);
+    }
+    panel.querySelector("#capo-logout").onclick = logout;
+    panel.querySelector("#capo-conflicts").onclick = showConflicts;
+    panel.querySelector("#capo-users")?.addEventListener("click", users);
+    panel.querySelector("#capo-migrate")?.addEventListener("click", migrate);
+    panel
+      .querySelector("#capo-remote-backup")
+      ?.addEventListener("click", backupRemote);
+  }
+  function dialog(title, html) {
+    const d = document.getElementById("modal");
+    d.innerHTML = `<div class="modal-body"><h2>${esc(title)}</h2>${html}<button class="secondary" id="capo-modal-close">Cerrar</button><p role="status" id="cloud-message"></p></div>`;
+    d.querySelector("#capo-modal-close").onclick = () => d.close();
+    if (!d.open) d.showModal();
+    return d;
+  }
+  async function showConflicts() {
+    const value = await store.get(),
+      d = dialog(
+        "Conflictos de edición",
+        `<p>Descargá primero una copia de ambas versiones. Elegir una versión es una decisión explícita; las dos también se guardan en el archivo de recuperación local.</p>${value.conflicts.map((c) => `<article class="card padded"><p>${esc(c.operation.payload.branch?.name || c.operation.kind)} · ${esc(c.at)}</p><button data-copy="${c.operation.operation_id}">Descargar ambas versiones</button> <button data-choice="local" data-op="${c.operation.operation_id}">Conservar mi versión</button> <button data-choice="remote" data-op="${c.operation.operation_id}">Conservar versión compartida</button></article>`).join("") || "<p>No hay conflictos pendientes.</p>"}`,
+      );
+    d.querySelectorAll("[data-copy]").forEach(
+      (b) =>
+        (b.onclick = () =>
+          download(
+            new Blob(
+              [
+                JSON.stringify(
+                  value.conflicts.find(
+                    (c) => c.operation.operation_id === b.dataset.copy,
+                  ),
+                  null,
+                  2,
+                ),
+              ],
+              { type: "application/json" },
+            ),
+            "CAPO-conflicto.json",
+          )),
+    );
+    d.querySelectorAll("[data-choice]").forEach(
+      (b) =>
+        (b.onclick = async () => {
+          if (
+            !confirm(
+              "¿Confirmás la versión que querés conservar? Conservá antes el respaldo de ambas.",
+            )
+          )
+            return;
+          await hooks.flush?.();
+          await engine.stop();
+          await store.resolve(b.dataset.op, b.dataset.choice);
+          location.reload();
+        }),
+    );
+  }
+  async function users() {
+    try {
+      const { data, error } = await client.from("capo_members").select("*");
+      if (error) throw error;
+      const access = await client.from("capo_branch_access").select("*");
+      if (access.error) throw access.error;
+      const branches = (await store.read()).branches;
+      const d = dialog(
+        "Usuarios autorizados",
+        `<p>Sin registro público. La invitación y los cambios de cuenta requieren validación del servidor.</p><form id="capo-user-form"><label>Colaborador<select name="target"><option value="">Invitar nueva cuenta</option>${data
+          .filter((m) => m.user_id !== current.user.id)
+          .map(
+            (m) =>
+              `<option value="${m.user_id}">${esc(m.display_name)} · ${m.active ? "Activo" : "Inactivo"}</option>`,
+          )
+          .join(
+            "",
+          )}</select></label><label>Nombre<input name="display" maxlength="200" required></label><label>Correo (solo invitaciones)<input name="email" type="email"></label><label>Perfil<select name="role"><option value="auditor">Auditor</option><option value="direction">Dirección</option><option value="admin">Administrador</option></select></label><label><input type="checkbox" name="active" checked>Cuenta activa</label><fieldset><legend>Sucursales autorizadas</legend>${branches.map((b) => `<fieldset><legend>${esc(b.name)}</legend><label><input type="checkbox" name="branches" value="${b.id}">Consultar sucursal</label><label><input type="checkbox" name="audit:${b.id}">Permitir auditorías</label><label><input type="checkbox" name="report:${b.id}">Permitir informes</label></fieldset>`).join("")}<p>Para auditores, las sucursales seleccionadas permiten iniciar controles; Dirección tiene solo lectura.</p></fieldset><button class="primary">Guardar permisos / enviar invitación</button></form>`,
+      );
+      const f = d.querySelector("form");
+      f.elements.target.onchange = () => {
+        const member = data.find((m) => m.user_id === f.elements.target.value);
+        f.elements.display.value = member?.display_name || "";
+        f.elements.role.value = member?.role || "auditor";
+        f.elements.active.checked = member?.active ?? true;
+        f.elements.email.disabled = !!member;
+        f.querySelectorAll("[name=branches]").forEach((b) => {
+          const permission = access.data.find(
+            (a) => a.user_id === member?.user_id && a.branch_id === b.value,
+          );
+          b.checked = !!permission;
+          f.elements[`audit:${b.value}`].checked = !!permission?.can_audit;
+          f.elements[`report:${b.value}`].checked = !!permission?.can_report;
+        });
+      };
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const button = f.querySelector("button");
+        button.disabled = true;
+        try {
+          const fields = new FormData(f);
+          const result = await client.functions.invoke("capo-admin", {
+            body: {
+              target: fields.get("target") || null,
+              email: fields.get("email"),
+              display: fields.get("display"),
+              role: fields.get("role"),
+              active: fields.has("active"),
+              branches: fields.getAll("branches").map((branch_id) => ({
+                branch_id,
+                can_audit:
+                  fields.get("role") === "auditor" &&
+                  fields.has(`audit:${branch_id}`),
+                can_report: fields.has(`report:${branch_id}`),
+              })),
+            },
+          });
+          if (result.error) throw result.error;
+          d.querySelector("#cloud-message").textContent =
+            "Operación confirmada por el servidor.";
+        } catch (err) {
+          d.querySelector("#cloud-message").textContent =
+            "No se confirmó el cambio: " + err.message;
+        } finally {
+          button.disabled = false;
+        }
+      };
+    } catch (err) {
+      notice = err.message;
+      renderPanel();
+    }
+  }
+  async function migrate() {
+    const d = dialog(
+      "Migración controlada",
+      `<p>No se carga automáticamente la DEMO. Seleccioná un respaldo autorizado y después cada registro. No se reemplazan identificadores existentes.</p><input type="file" accept="application/json" id="capo-migration-file"><div id="capo-migration-preview"></div>`,
+    );
+    d.querySelector("input").onchange = async (e) => {
+      try {
+        const file = e.target.files[0];
+        if (!file) return;
+        const backup = JSON.parse(await file.text()),
+          source = validateBackup(backup),
+          target = await store.read();
+        await verifyVideoIntegrity(source);
+        const preview = migrationPreview(source, target),
+          dest = d.querySelector("#capo-migration-preview");
+        const previewText = (value) =>
+          JSON.stringify(
+            value,
+            (key, v) => (key === "data" ? "[archivo original incluido]" : v),
+            2,
+          );
+        dest.innerHTML = `<form><p>Nada se selecciona automáticamente. Un registro con diferencias solo se reemplaza si lo seleccionás expresamente; antes se descarga una copia del estado actual.</p>${preview.map((r) => `<label><input type="checkbox" name="selected" value="${keyOf(r)}" ${r.duplicate ? "disabled" : ""}>${esc(r.kind === "config" ? "Configuración y equivalencias" : r.kind)} · ${esc(r.payload.name || r.payload.branch?.name || r.payload.date || "Registro")} ${r.duplicate ? "(idéntico: no se duplica)" : r.conflict ? "(diferencias: revisar antes de reemplazar)" : ""}</label>${r.conflict ? `<details><summary>Comparar versiones</summary><h3>Actual</h3><pre>${esc(previewText(r.previous))}</pre><h3>Respaldo</h3><pre>${esc(previewText(r.payload))}</pre></details>` : ""}`).join("")}<label><input name="confirmed" type="checkbox" required>Confirmo que estos datos están autorizados, no son ejercicios ficticios y quiero importar o reemplazar solo la selección marcada.</label><button class="primary">Importar selección</button></form>`;
+        dest.querySelector("form").onsubmit = async (event) => {
+          event.preventDefault();
+          try {
+            await hooks.flush?.();
+            const f = new FormData(event.target),
+              latest = await store.read(),
+              next = applyMigration(
+                latest,
+                preview,
+                f.getAll("selected"),
+                f.has("confirmed"),
+              );
+            validateBackup({ format: "capo-backup", version: 1, data: next });
+            download(
+              new Blob(
+                [
+                  JSON.stringify(
+                    { format: "capo-backup", version: 1, data: latest },
+                    null,
+                    2,
+                  ),
+                ],
+                { type: "application/json" },
+              ),
+              "CAPO-respaldo-antes-de-migrar.json",
+            );
+            await store.write(next, latest.token);
+            d.close();
+            await hooks.refresh?.();
+          } catch (err) {
+            d.querySelector("#cloud-message").textContent = err.message;
+          }
+        };
+      } catch (err) {
+        d.querySelector("#cloud-message").textContent = err.message;
+      }
+    };
+  }
+  async function backupRemote() {
+    try {
+      notice = "Preparando copia independiente del servidor…";
+      renderPanel();
+      const snapshot = await client.rpc("capo_snapshot");
+      if (snapshot.error) throw snapshot.error;
+      const records = await Promise.all(
+        snapshot.data.records.map((r) => remote.hydrate(r)),
+      );
+      download(
+        new Blob(
+          [
+            JSON.stringify(
+              {
+                format: "capo-backup",
+                version: 1,
+                exportedAt: snapshot.data.exportedAt,
+                data: dataOf(records),
+                accessArchive: {
+                  members: snapshot.data.members,
+                  access: snapshot.data.access,
+                  activity: snapshot.data.activity,
+                },
+              },
+              null,
+              2,
+            ),
+          ],
+          { type: "application/json" },
+        ),
+        "CAPO-respaldo-remoto.json",
+      );
+      notice =
+        "Respaldo descargado con los originales. Guardalo fuera del navegador, con acceso protegido.";
+    } catch (e) {
+      notice = e.message;
+    }
+    renderPanel();
+  }
+  renderPanel();
+  return {
+    store,
+    get profile() {
+      return store.profile;
+    },
+    reportData(audits) {
+      return store.profile.role === "admin"
+        ? audits
+        : audits.filter((a) =>
+            store.profile.branches.some(
+              (b) => b.branch_id === a.branchId && b.can_report,
+            ),
+          );
+    },
+    async assertReport(audits) {
+      if (this.reportData(audits).length !== audits.length)
+        throw Error("El informe incluye sucursales sin permiso de emisión.");
+      if (navigator.onLine) {
+        const result = await client.rpc("capo_check_report", {
+          ids: audits.map((a) => a.id),
+        });
+        if (result.error)
+          throw Error(
+            "El servidor no autorizó el informe. Volvé a verificar tus permisos.",
+          );
+      }
+    },
+    assertAction(action) {
+      const view = new Set([
+        "nav",
+        "menu",
+        "close-modal",
+        "detail",
+        "photo",
+        "point-history",
+        "link-history",
+        "report-options",
+        "report-export",
+        "report-share",
+        "report-videos",
+        "clear-filters",
+        "export",
+        "share",
+        "single-export",
+        "pdf-download",
+        "pdf-share",
+        "print",
+        "backup-export",
+        "install",
+        "update",
+        "activate-update",
+        "persistent",
+        "video-play",
+        "video-download",
+        "video-share",
+      ]);
+      if (store.profile.role === "direction" && !view.has(action))
+        throw Error("Dirección tiene acceso de solo lectura.");
+      if (
+        store.profile.role !== "admin" &&
+        (action.startsWith("config-") ||
+          [
+            "reorder",
+            "official-checklist",
+            "control-equivalence",
+            "confirm-import",
+          ].includes(action))
+      )
+        throw Error("Esta operación requiere administración.");
+    },
+    assertForm(id) {
+      if (
+        ![
+          "new-audit",
+          "config-form",
+          "video-limits-form",
+          "equivalence-form",
+          "checklist-import-form",
+          "extra-form",
+        ].includes(id)
+      )
+        return;
+      if (
+        store.profile.role === "direction" ||
+        (store.profile.role !== "admin" &&
+          [
+            "config-form",
+            "video-limits-form",
+            "equivalence-form",
+            "checklist-import-form",
+          ].includes(id))
+      )
+        throw Error("No tenés permiso para realizar esta operación.");
+    },
+    engine,
+    attach(value) {
+      hooks = value;
+      engine.start();
+    },
+    decorate() {
+      const banner = document.querySelector(".demo-banner");
+      if (banner)
+        banner.textContent =
+          "CAPO 2.0 · Candidata para aceptación · Acceso autorizado · No importar datos de prueba a producción.";
+      const foot = document.querySelector("footer span");
+      if (foot)
+        foot.textContent =
+          "CAPO 2.0 candidata · Guardado local por cuenta y sincronización autorizada";
+      const profile = document.querySelector(".profile");
+      if (profile)
+        profile.innerHTML = `<div>${esc(store.profile.display_name)}<small>${esc(store.profile.role)}</small></div>`;
+      const local = document.querySelector(".local-mode");
+      if (local) local.textContent = "Espacio de CAPO · Cuenta individual";
+      if (store.profile.role !== "admin")
+        document
+          .querySelectorAll("[data-page=settings]")
+          .forEach((b) => (b.hidden = true));
+      if (store.profile.role === "direction")
+        document
+          .querySelectorAll("[data-page=new],[data-page=drafts]")
+          .forEach((b) => (b.hidden = true));
+      // Backups remain local; migration has its own explicit selection flow.
+      const restore = document.getElementById("backup-file");
+      if (restore) {
+        restore.disabled = true;
+        restore
+          .closest("label")
+          ?.setAttribute(
+            "title",
+            "Usá Migrar respaldo local para seleccionar cada registro.",
+          );
+      }
+      if (store.profile.role !== "admin") {
+        const limits = document.getElementById("video-limits-form");
+        if (limits) limits.hidden = true;
+      }
+      const videoSize = document.querySelector(
+        "#video-limits-form [name=megabytes]",
+      );
+      if (videoSize) {
+        videoSize.max = "20";
+        videoSize.title =
+          "Candidata: máximo remoto de 20 MB por evidencia, sin contratar espacio adicional.";
+      }
+      if (document.getElementById("update-status")) {
+        for (const p of document.querySelectorAll("#main p"))
+          if (
+            /Sincronización remota: no configurada|sin respaldo remoto|segunda etapa|no se envían|no se envía/i.test(
+              p.textContent,
+            )
+          )
+            p.textContent =
+              "Sincronización por cuenta y sucursal. Consultá su estado y los cambios pendientes en el panel de sincronización. La sincronización no reemplaza los respaldos externos.";
+      }
+    },
+  };
+}

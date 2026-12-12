@@ -1,0 +1,152 @@
+import { test, expect } from "@playwright/test";
+const user = "10000000-0000-4000-8000-000000000001";
+async function mock(context, role = "admin") {
+  const outbound = [];
+  const records = [];
+  await context.routeWebSocket(/supabase\.co/, (ws) => ws.close());
+  await context.route("https://**/*", async (route) => {
+    const req = route.request(),
+      url = new URL(req.url());
+    if (url.hostname !== "pvbrrjaceohzievqhqjp.supabase.co") {
+      outbound.push(url.origin);
+      return route.abort();
+    }
+    const identity = {
+      id: user,
+      aud: "authenticated",
+      email: "synthetic@example.test",
+      role: "authenticated",
+      app_metadata: {},
+      user_metadata: {},
+      identities: [],
+    };
+    let value;
+    if (url.pathname === "/auth/v1/token") {
+      const body = req.postDataJSON();
+      if (body.password === "wrong")
+        return route.fulfill({
+          status: 400,
+          json: {
+            error: "invalid_grant",
+            error_description: "Invalid credentials",
+          },
+        });
+      const jwt = [
+        { alg: "HS256", typ: "JWT" },
+        {
+          sub: user,
+          role: "authenticated",
+          aud: "authenticated",
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        },
+        "synthetic",
+      ]
+        .map((v, i) =>
+          i < 2 ? Buffer.from(JSON.stringify(v)).toString("base64url") : v,
+        )
+        .join(".");
+      value = {
+        access_token: jwt,
+        refresh_token: "synthetic-refresh",
+        token_type: "bearer",
+        expires_in: 3600,
+        user: identity,
+      };
+    } else if (url.pathname === "/auth/v1/user") value = identity;
+    else if (url.pathname === "/auth/v1/recover") value = {};
+    else if (url.pathname === "/auth/v1/logout")
+      return route.fulfill({ status: 204 });
+    else if (url.pathname === "/rest/v1/capo_members")
+      value = [
+        { user_id: user, display_name: "Cuenta sintética", role, active: true },
+      ];
+    else if (url.pathname === "/rest/v1/capo_branch_access") value = [];
+    else if (url.pathname === "/rest/v1/capo_records") value = records;
+    else if (url.pathname === "/rest/v1/rpc/capo_usage")
+      value = { storageBytes: 0, storageObjects: 0, recordsBytes: 0 };
+    else throw Error("Solicitud no prevista en prueba local: " + url.pathname);
+    return route.fulfill({ status: 200, json: value });
+  });
+  return { outbound };
+}
+async function login(page) {
+  await page.getByLabel("Correo electrónico").fill("synthetic@example.test");
+  await page
+    .getByLabel("Contraseña", { exact: true })
+    .fill("synthetic-password");
+  await page
+    .getByRole("button", { name: "Iniciar sesión", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Cada control cuenta." }),
+  ).toBeVisible();
+}
+test("acceso privado, recuperación, sesión persistente y separación de la DEMO", async ({
+  page,
+  context,
+}) => {
+  const m = await mock(context);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: /2.0 candidata/ }),
+  ).toBeVisible();
+  await page.getByLabel("Correo electrónico").fill("synthetic@example.test");
+  await page.getByRole("button", { name: "Recuperar contraseña" }).click();
+  await expect(page.locator("#auth-status")).toContainText(
+    "Si la cuenta está autorizada",
+  );
+  await page.getByLabel("Contraseña", { exact: true }).fill("wrong");
+  await page
+    .getByRole("button", { name: "Iniciar sesión", exact: true })
+    .click();
+  await expect(page.locator("#auth-status")).toContainText("credenciales");
+  await login(page);
+  await expect(page.locator("#capo-cloud")).toContainText("Cuenta sintética");
+  const local = await page.evaluate(async () => {
+    const { AccountStore } = await import("/src/multiuser/local.js");
+    const { PROJECT_REF } = await import("/src/multiuser/model.js");
+    const store = new AccountStore(
+      PROJECT_REF,
+      "10000000-0000-4000-8000-000000000001",
+      null,
+    );
+    const value = await store.read();
+    store.lock();
+    return value;
+  });
+  expect(local.controls).toEqual([]);
+  expect(local.sectors).toEqual([]);
+  expect(local.branches).toEqual([]);
+  expect(local.audits).toEqual([]);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Cada control cuenta." }),
+  ).toBeVisible();
+  const databases = await page.evaluate(() => indexedDB.databases());
+  expect(databases.map((d) => d.name)).not.toContain("capo-auditorias-demo");
+  expect(m.outbound).toEqual([]);
+  await page.locator("#capo-cloud summary").click();
+  await page
+    .getByRole("button", { name: "Cerrar sesión", exact: true })
+    .click();
+  await expect(page.locator("#capo-login")).toBeVisible();
+});
+test("Dirección tiene navegación de lectura y no puede abrir configuración mediante el hash", async ({
+  page,
+  context,
+}) => {
+  await mock(context, "direction");
+  await page.goto("/");
+  await login(page);
+  await expect(
+    page.getByRole("button", { name: "Iniciar control", exact: true }),
+  ).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Configuración", exact: true }),
+  ).toBeHidden();
+  await page.evaluate(() => (location.hash = "settings"));
+  await expect(
+    page.getByRole("heading", { name: "Cada control cuenta." }),
+  ).toBeVisible();
+  await expect(page.locator("#capo-users")).toHaveCount(0);
+});

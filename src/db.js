@@ -1,6 +1,10 @@
 import { initialData, now } from "./domain.js";
 const DB = "capo-auditorias-demo";
 let handle;
+let accountStore;
+export function useAccountStore(store) {
+  accountStore = store;
+}
 export async function openDB() {
   if (handle) return handle;
   handle = await new Promise((resolve, reject) => {
@@ -14,6 +18,7 @@ export async function openDB() {
   return handle;
 }
 export async function readData() {
+  if (accountStore) return accountStore.read();
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const r = db.transaction("state").objectStore("state").get("main");
@@ -22,6 +27,7 @@ export async function readData() {
   });
 }
 export async function writeData(data, expectedToken) {
+  if (accountStore) return accountStore.write(data, expectedToken);
   const db = await openDB();
   const next = structuredClone(data);
   next.token = crypto.randomUUID();

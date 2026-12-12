@@ -3,6 +3,9 @@ import ExcelJS from "exceljs/dist/exceljs.min.js";
 import { readFile } from "node:fs/promises";
 import official from "../../src/data/demo-checklist.json" with { type: "json" };
 async function nav(p, name) {
+  // IndexedDB startup is asynchronous: wait for the navigation to exist before
+  // deciding whether the mobile drawer needs opening.
+  await expect(p.getByRole('button',{name,exact:true}).first()).toBeAttached();
   if (
     (await p.getByRole("button", { name: "Abrir menú" }).isVisible()) &&
     !(await p
