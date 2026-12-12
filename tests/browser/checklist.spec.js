@@ -78,7 +78,7 @@ async function branch(p) {
   await p.getByRole("button", { name: "Guardar", exact: true }).click();
 }
 async function start(p) {
-  await nav(p, "Nueva auditoría");
+  await nav(p, "Iniciar control");
   await p
     .getByLabel("Sucursal *", { exact: true })
     .selectOption({ label: "0001 · DEMO · Oficial" });
@@ -197,6 +197,12 @@ test("comentarios, firma, invalidación, informes por alcance y exportación con
   await branch(p);
   await start(p);
   await expect(p.locator(".control")).toHaveCount(16);
+  const configured=await data(p);
+  const sistema=configured.sectors.find(s=>s.name==='sistema').id;
+  const cajas=configured.sectors.find(s=>s.name==='cajas').id;
+  await p.locator(`[data-action="sector"][data-id="${sistema}"]`).click();
+  await p.locator('[data-control]').first().getByLabel('Observaciones',{exact:true}).fill('DEMO · Anotación del sector sistema');
+  await p.locator(`[data-action="sector"][data-id="${cajas}"]`).click();
   await p
     .getByLabel("Observaciones y sugerencias del encargado", { exact: true })
     .fill("DEMO · Comentario global del encargado");
@@ -230,12 +236,9 @@ test("comentarios, firma, invalidación, informes por alcance y exportación con
   await p.getByRole("button", { name: "Confirmar finalización" }).click();
   await nav(p, "Informes");
   await p.getByRole("button", { name: "Generar informe", exact: true }).click();
-  await p
-    .getByRole("dialog")
-    .getByRole("button", { name: "Generar informe", exact: true })
-    .click();
+
   await expect(p.getByRole("dialog").locator(".detail-control")).toHaveCount(
-    51,
+    2,
   );
   await expect(p.getByRole("dialog")).toContainText(
     "Comentario global corregido",
@@ -249,25 +252,19 @@ test("comentarios, firma, invalidación, informes por alcance y exportación con
   await file.saveAs(info.outputPath("DEMO-informe-direccion.xlsx"));
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await readFile(await file.path()));
-  expect(book.getWorksheet("Cronograma").getCell("D1").value).toBe("caja");
-  expect(book.getWorksheet("Cronograma").getCell("G1").value).toBe("sistema");
-  expect(book.getWorksheet("Cronograma").getCell("B3").value).toBe("0001");
-  expect(book.getWorksheet("Auditorías").getCell("L2").value).toBe(
-    "DEMO · Comentario global corregido",
-  );
-  expect(book.getWorksheet("Auditorías").getImages().length).toBe(1);
-  expect(book.getWorksheet("Evidencias").getImages().length).toBe(1);
+  expect(book.worksheets.map(s=>s.name)).toEqual(['Controles']);
+  expect(book.getWorksheet('Controles').getCell('M2').value).toBe('0001');
+  expect(book.getWorksheet('Controles').getCell('L2').value).toBe('DEMO · Comentario global corregido');
+  expect(book.getWorksheet('Controles').getImages().length).toBe(3);
   await p.getByRole("button", { name: "Cerrar", exact: true }).click();
-  await p.getByRole("button", { name: "Generar informe", exact: true }).click();
   await p.getByLabel("Tipo de informe").selectOption("sector");
   await p
-    .getByLabel("Sector del informe", { exact: true })
+    .getByLabel("Sector", { exact: true })
     .selectOption({ label: "sistema" });
-  await p
-    .getByRole("dialog")
-    .getByRole("button", { name: "Generar informe", exact: true })
-    .click();
-  await expect(p.getByRole("dialog").locator(".detail-control")).toHaveCount(5);
+  await p.getByLabel('Incluir observaciones generales y del encargado en el extracto por sector').uncheck();
+  await p.getByRole('button',{name:'Generar informe',exact:true}).click();
+
+  await expect(p.getByRole("dialog").locator(".detail-control")).toHaveCount(1);
   await expect(p.getByRole("dialog")).not.toContainText(
     "Comentario global corregido",
   );
@@ -291,14 +288,9 @@ test("comentarios, firma, invalidación, informes por alcance y exportación con
   await sectorFile.saveAs(info.outputPath("DEMO-informe-sector.xlsx"));
   const sectorBook = new ExcelJS.Workbook();
   await sectorBook.xlsx.load(await readFile(await sectorFile.path()));
-  expect(sectorBook.getWorksheet("Controles").rowCount).toBe(6);
-  expect(sectorBook.getWorksheet("Auditorías").getCell("L2").value ?? "").toBe(
-    "",
-  );
-  expect(sectorBook.getWorksheet("Cronograma").getCell("D3").value ?? "").toBe(
-    "",
-  );
-  expect(sectorBook.getWorksheet("Evidencias")).toBeUndefined();
+  expect(sectorBook.worksheets.map(s=>s.name)).toEqual(['Controles']);
+  expect(sectorBook.getWorksheet('Controles').rowCount).toBe(2);
+  expect(sectorBook.getWorksheet('Controles').getImages()).toHaveLength(1);
   expect(errors).toEqual([]);
 });
 test("firma manuscrita funciona con eventos táctiles en móvil", async ({

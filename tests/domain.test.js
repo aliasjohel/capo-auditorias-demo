@@ -190,12 +190,12 @@ test("Excel válido conserva caracteres, filtros y cadenas sin ejecutar fórmula
   const blob = await excelBlob(rows);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await blob.arrayBuffer());
-  assert.equal(wb.worksheets.length, 3);
-  assert.equal(wb.getWorksheet("Cronograma").getCell("D1").value, "caja");
+  assert.equal(wb.worksheets.length, 1);
+  assert.equal(wb.getWorksheet("Cronograma"), undefined);
   assert.equal(wb.getWorksheet("Controles").rowCount, 2);
   assert.equal(wb.getWorksheet("Controles").getCell("H2").value, "=1+1");
   assert.equal(
-    wb.getWorksheet("Auditorías").getCell("C2").value,
+    wb.getWorksheet("Controles").getCell("B2").value,
     "DEMO · Centro",
   );
 });

@@ -325,7 +325,7 @@ test("finalización revalida vínculos; los inválidos históricos se restauran 
       restored.audits[1],
       restored.audits[1].items[0],
     ),
-    /05\/12\/2026.*CA-.*revisar/,
+    /05\/12\/2026.*10:00.*revisar/,
   );
 });
 test("filtros de auditoría, control y resolución combinan sin contar pendientes como irregularidades", () => {
@@ -361,20 +361,19 @@ test("informes aplican cinco alcances, excluyen borradores por defecto y aíslan
   i.resolution = "solved";
   a.items[2].status = "ok";
   a.managerFeedback = "DEMO · Encargado privado";
-  visit(d);
+  visit(d).items[0].observation='DEMO · Borrador con intervención';
   assert.equal(selectReport(d).length, 1);
   assert.equal(selectReport(d, {}, { includeDrafts: true }).length, 2);
   for (const [scope, count] of [
-    ["all", 3],
+    ["all", 2],
     ["observed", 2],
     ["unresolved", 1],
     ["recurrence", 1],
   ])
     assert.equal(selectReport(d, {}, { scope })[0].items.length, count);
   assert.equal(
-    selectReport(d, { controlStatus: "ok" }, { scope: "filtered" })[0].items
-      .length,
-    1,
+    selectReport(d, { controlStatus: "ok" }, { scope: "filtered" }).length,
+    0,
   );
   const reports = selectReport(
     d,
@@ -390,7 +389,7 @@ test("informes aplican cinco alcances, excluyen borradores por defecto y aíslan
     /INFORME PROVISIONAL/,
   );
 });
-test("referencias visibles son estables, más cortas y conservan todos los bits del UUID", () => {
+test("referencias internas son estables, más cortas y conservan todos los bits del UUID", () => {
   const d = fixture(),
     a = visit(d);
   assert.equal(a.reference, auditReference(a));
@@ -411,30 +410,16 @@ test("Excel exporta referencias, formato argentino, código, estado y texto sin 
   const blob = await excelBlob([a], { data: d }),
     wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await blob.arrayBuffer());
-  assert.equal(
-    wb.getWorksheet("Auditorías").getCell("A2").value,
-    auditReference(a),
-  );
-  assert.equal(wb.getWorksheet("Controles").getCell("H2").value, i.observation);
-  assert.equal(wb.getWorksheet("Controles").getCell("H2").formula, undefined);
-  assert.equal(wb.getWorksheet("Cronograma").getCell("B2").value, "Código");
-  assert.equal(wb.getWorksheet("Cronograma").getCell("B3").value, "0001");
-  assert.equal(
-    wb.getWorksheet("Cronograma").getCell("A3").numFmt,
-    "dd/mm/yyyy",
-  );
-  assert.equal(
-    wb
-      .getWorksheet("Auditorías")
-      .getColumn(
-        wb.getWorksheet("Auditorías").getRow(1).values.indexOf("UUID interno"),
-      ).hidden,
-    true,
-  );
-  assert.equal(
-    wb.getWorksheet("Controles").getCell("G2").fill.fgColor.argb,
-    "FFFBE5E8",
-  );
+  const sheet=wb.getWorksheet('Controles');
+  assert.deepEqual(wb.worksheets.map(s=>s.name),['Controles']);
+  assert.equal(sheet.getCell('H2').value,i.observation);
+  assert.equal(sheet.getCell('H2').formula,undefined);
+  assert.equal(sheet.getCell('M2').value,'0001');
+  assert.equal(sheet.getCell('A2').numFmt,'dd/mm/yyyy');
+  assert.ok(!JSON.stringify(sheet.getSheetValues()).includes('CA-'));
+  assert.ok(!JSON.stringify(sheet.getSheetValues()).includes(a.id));
+  assert.equal(sheet.getCell('G2').fill.fgColor.argb,'FFFBE5E8');
+
 });
 test("respaldo conserva equivalencias e IDs sin multiplicar datos al restaurar", () => {
   const d = fixture(),

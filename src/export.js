@@ -1,9 +1,14 @@
-import { STATES, RELATIONS, counts } from "./domain.js";
-import { OFFICIAL_CATALOG, sectorKey } from "./checklist.js";
-import { auditReference } from "./references.js";
-import { linkedAntecedentLabel } from "./domain.js";
+import {
+  STATES,
+  RELATIONS,
+  FOLLOWUPS,
+  interventionItems,
+  linkedAntecedentLabel,
+} from "./domain.js";
+import { selectedVideos, videoBlob } from "./video.js";
 const excelDate = (value) => (value ? new Date(`${value}T00:00:00Z`) : null);
-const excelLocalDateTime = (value) => {
+const localDateTime = (value) => {
+  if (!value) return null;
   const d = new Date(value);
   return new Date(
     Date.UTC(
@@ -16,326 +21,243 @@ const excelLocalDateTime = (value) => {
     ),
   );
 };
+async function excelImage(data) {
+  const match = data.match(/^data:image\/(png|jpeg);base64,/);
+  if (match) return { base64: data, extension: match[1] };
+  if (!/^data:image\/webp;base64,/.test(data))
+    throw Error("La evidencia no tiene un formato de imagen admitido.");
+  if (typeof document === "undefined")
+    throw Error("La conversión de evidencias WebP requiere el navegador.");
+  const image = new Image();
+  image.src = data;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  canvas.getContext("2d").drawImage(image, 0, 0);
+  return { base64: canvas.toDataURL("image/png"), extension: "png" };
+}
 export async function workbook(audits, { data: context } = {}) {
-  const data = context || { audits, controls: [], controlLinks: [] };
   const { default: ExcelJS } = await import("exceljs");
-  const summary = audits.map((a) => ({
-    Auditoría: auditReference(a),
-    Fecha: excelDate(a.date),
-    Sucursal: a.branch.name,
-    Código: a.branch.code || "",
-    Auditor: a.auditor,
-    Inicio: a.startTime,
-    Fin: a.endTime || "",
-    Estado:
-      a.status === "completed"
-        ? "Finalizada"
-        : "BORRADOR · Informe provisional",
-    Responsable: a.responsible || "",
-    "Observaciones generales": a.general || "",
-    "Versión checklist": a.checklistVersion,
-    "Observaciones y sugerencias del encargado": a.managerFeedback || "",
-    Firmante: a.managerSignature?.name || "",
-    "Fecha de firma": a.managerSignature
-      ? excelLocalDateTime(a.managerSignature.signedAt)
-      : null,
-    "Firma del encargado": a.managerSignature
-      ? a.reportAudience === "sector"
-        ? "Firma de la visita completa"
-        : "Firma manuscrita registrada"
-      : "Sin firma registrada",
-    "Alcance del informe": a.reportScope || "Controles seleccionados",
-    "Alcance de controles": a.reportControlScope || "Controles seleccionados",
-    "UUID interno": a.id,
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "CAPO Auditorías DEMO";
+  const ws = wb.addWorksheet("Controles");
+  const records = audits.flatMap((a) =>
+    interventionItems(a.items).map((i) => ({ a, i })),
+  );
+  const maxPhotos = Math.max(0, ...records.map(({ i }) => i.photos.length));
+  const videoNames = new Map(
+    selectedVideos(audits).map((e) => [e.video.id, e.name]),
+  );
+  const columns = [
+    ["Fecha", 16],
+    ["Sucursal", 30],
+    ["Auditor", 25],
+    ["Encargado", 25],
+    ["Sector", 22],
+    ["Control realizado", 42],
+    ["Estado del control", 20],
+    ["Observaciones", 55],
+    ["Seguimiento de la incidencia", 28],
+    ["Resolución", 20],
+    ["Evidencias fotográficas", 42],
+    ["Observaciones del encargado", 55],
+    ["Código de sucursal", 20],
+    ["Inicio", 14],
+    ["Fin", 14],
+    ["Estado de la visita", 24],
+    ["Observaciones generales", 55],
+    ["Acción realizada", 50],
+    ["Antecedente", 55],
+    ["Clasificación histórica", 25],
+    ["Fecha de resolución", 24],
+    ["Historial de resolución", 50],
+    ["Aclaración de firma", 28],
+    ["Fecha y hora de firma", 25],
+    ["Firma del encargado", 38],
+    ["Videos adjuntos", 60],
+    ...Array.from({ length: maxPhotos }, (_, n) => [`Fotografía ${n + 1}`, 30]),
+  ];
+  ws.columns = columns.map(([header, width]) => ({
+    header,
+    key: header,
+    width,
   }));
-  const rows = audits.flatMap((a) =>
-    a.items.map((i) => ({
-      Auditoría: auditReference(a),
+  ws.views = [{ state: "frozen", ySplit: 1, xSplit: 2, showGridLines: false }];
+  ws.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: Math.max(1, records.length + 1), column: columns.length },
+  };
+  const imageIds = new Map();
+  async function addImage(data, column, row) {
+    if (!imageIds.has(data)) {
+      const image = await excelImage(data);
+      let width = 190,
+        height = 100;
+      if (typeof Image !== "undefined") {
+        const img = new Image();
+        img.src = image.base64;
+        await img.decode();
+        width = img.naturalWidth;
+        height = img.naturalHeight;
+      } else if (image.extension === "png") {
+        const raw = atob(image.base64.split(",")[1].slice(0, 64)),
+          bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0)),
+          view = new DataView(bytes.buffer);
+        width = view.getUint32(16);
+        height = view.getUint32(20);
+      }
+      const scale = Math.min(190 / width, 100 / height);
+      imageIds.set(data, {
+        id: wb.addImage(image),
+        extent: { width: width * scale, height: height * scale },
+      });
+    }
+    ws.addImage(imageIds.get(data).id, {
+      tl: { col: column - 1 + 0.04, row: row - 1 + 0.38 },
+      ext: imageIds.get(data).extent,
+      editAs: "oneCell",
+    });
+  }
+  for (const { a, i } of records) {
+    const linked = i.previousId
+      ? i.linkedLabel ||
+        linkedAntecedentLabel(
+          context || { audits, controls: [], controlLinks: [] },
+          a,
+          i,
+          { sectorId: a.reportSectorId || undefined },
+        )
+      : "";
+    const row = ws.addRow({
       Fecha: excelDate(a.date),
       Sucursal: a.branch.name,
       Auditor: a.auditor,
+      Encargado: a.responsible || "",
       Sector: i.sectorName,
-      Control: i.name,
-      Estado: STATES[i.status],
-      Observación: i.observation,
-      Relación: i.status === "observed" ? RELATIONS[i.relation] : "",
-      "Auditoría vinculada": i.previousId
-        ? i.linkedLabel ||
-          linkedAntecedentLabel(data, a, i, {
-            sectorId:
-              a.reportAudience === "sector" ? a.items[0]?.sectorId : undefined,
-          })
-        : "",
+      "Control realizado": i.name,
+      "Estado del control": STATES[i.status],
+      Observaciones: i.observation,
+      "Seguimiento de la incidencia": FOLLOWUPS[i.followup] || "",
       Resolución:
-        i.status === "observed"
+        i.status === "observed" ||
+        i.resolution === "solved" ||
+        i.resolutionEvents?.length ||
+        i.resolutionUpdatedAt ||
+        i.resolvedAt
           ? i.resolution === "solved"
             ? "Solucionada"
             : "Pendiente"
           : "",
-      Reclamo: i.claim || "",
-      "Cantidad de fotos": i.photos.length,
-      "Descripciones de fotos": i.photos.map((p) => p.description).join(" | "),
-      "Descripción del control": i.description || "",
-      "UUID interno": a.id,
-    })),
-  );
-  const wb = new ExcelJS.Workbook();
-  wb.creator = "CAPO Auditorías";
-  for (const [name, data] of [
-    ["Auditorías", summary],
-    ["Controles", rows],
-  ]) {
-    const ws = wb.addWorksheet(name);
-    const keys = Object.keys(data[0] || {});
-    ws.columns = keys.map((k) => ({
-      header: k,
-      key: k,
-      width: Math.min(55, Math.max(18, k.length + 2)),
-    }));
-    ws.addRows(
-      data.map((row) =>
-        Object.fromEntries(
-          Object.entries(row).map(([key, value]) => [
-            key,
-            value === "" ? null : value,
-          ]),
-        ),
+      "Evidencias fotográficas": i.photos.length
+        ? i.photos
+            .map((p, n) => `${n + 1}. ${p.description || "Evidencia adjunta"}`)
+            .join("\n")
+        : "Sin fotografías",
+      "Observaciones del encargado": a.managerFeedback || "",
+      "Código de sucursal": a.branch.code || "",
+      Inicio: a.startTime,
+      Fin: a.endTime || "",
+      "Estado de la visita":
+        a.status === "completed" ? "Finalizada" : "BORRADOR · Provisional",
+      "Observaciones generales": a.general || "",
+      "Acción realizada": i.claim || "",
+      Antecedente: linked,
+      "Clasificación histórica":
+        i.relation && i.relation !== "new" ? RELATIONS[i.relation] || "" : "",
+      "Fecha de resolución": localDateTime(
+        i.resolvedAt || i.resolutionUpdatedAt,
       ),
-    );
-    for (const key of keys)
-      if (
-        ![
-          "Fecha",
-          "Fecha de firma",
-          "Cantidad de fotos",
-          "Versión checklist",
-        ].includes(key)
-      )
-        ws.getColumn(key).numFmt = "@";
-    ws.views = [{ state: "frozen", ySplit: 1 }];
-    if (keys.length) {
-      ws.autoFilter = {
-        from: { row: 1, column: 1 },
-        to: { row: 1, column: keys.length },
-      };
-      ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-      ws.getRow(1).fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FFB51D30" },
-      };
-    }
-    const widths =
-      name === "Auditorías"
-        ? { 1: 38, 3: 30, 5: 28, 10: 65, 12: 65, 15: 42 }
-        : { 1: 38, 3: 30, 4: 28, 5: 22, 6: 55, 8: 65, 12: 50, 14: 50, 15: 55 };
-    for (const [col, width] of Object.entries(widths))
-      ws.getColumn(Number(col)).width = width;
-    if (keys.includes("UUID interno"))
-      ws.getColumn("UUID interno").hidden = true;
-    ws.eachRow((row, n) => {
-      row.alignment = { vertical: "top", wrapText: true };
-      let lines = 1;
-      row.eachCell((cell) => {
-        if (ws.getColumn(cell.col).hidden) return;
-        if (typeof cell.value === "string")
-          lines = Math.max(
-            lines,
-            ...cell.value
-              .split("\n")
-              .map((line) =>
-                Math.ceil(
-                  line.length /
-                    Math.max(10, (ws.getColumn(cell.col).width || 18) - 2),
-                ),
-              ),
-          );
-      });
-      row.height = Math.min(409, Math.max(n === 1 ? 30 : 24, lines * 15 + 8));
-      if (name === "Controles" && n > 1) {
-        const state = Object.keys(STATES).find(
-          (k) => STATES[k] === row.getCell(7).value,
-        );
-        const colors = {
-          ok: "FFE5F3EA",
-          observed: "FFFBE5E8",
-          pending: "FFEDF0F4",
-          na: "FFF1F1F1",
-        };
-        if (state) {
-          row.getCell(7).fill = {
-            type: "pattern",
-            pattern: "solid",
-            fgColor: { argb: colors[state] },
-          };
-          row.getCell(7).font = { bold: true };
-        }
-      }
-    });
-    if (data.length) {
-      ws.getColumn("B").numFmt = "dd/mm/yyyy";
-    }
-    ws.pageSetup = {
-      orientation: "landscape",
-      paperSize: 9,
-      fitToPage: true,
-      fitToWidth: 1,
-      fitToHeight: 0,
-      printTitlesRow: "1:1",
-    };
-  }
-  const summarySheet = wb.getWorksheet("Auditorías");
-  summarySheet.getColumn(12).width = 65;
-  summarySheet.getColumn(15).width = 42;
-  summarySheet.getColumn(14).numFmt = "dd/mm/yyyy hh:mm";
-  audits.forEach((a, index) => {
-    if (a.managerSignature) {
-      summarySheet.getRow(index + 2).height = Math.max(
-        90,
-        summarySheet.getRow(index + 2).height || 0,
-      );
-      const image = wb.addImage({
-        base64: a.managerSignature.data,
-        extension: "png",
-      });
-      summarySheet.addImage(image, {
-        tl: { col: 14.03, row: index + 1.22 },
-        ext: { width: 230, height: 75 },
-      });
-    }
-  });
-  const schedule = wb.addWorksheet("Cronograma");
-  const headerRows = structuredClone(OFFICIAL_CATALOG.cronogramaHeaders);
-  headerRows[1][1] = "Código";
-  const columnSectors = headerRows[0].slice(3).map((s) => sectorKey(s));
-  // Los sectores manuales adicionales se anexan, sin alterar A:H de la referencia.
-  for (const a of audits)
-    for (const i of a.items)
-      if (!columnSectors.includes(sectorKey(i.sectorName))) {
-        columnSectors.push(sectorKey(i.sectorName));
-        headerRows[0].push(i.sectorName);
-        headerRows[1].push("observaciones");
-      }
-  schedule.addRows(headerRows);
-  schedule.getColumn(1).width = 15;
-  schedule.getColumn(2).width = 16;
-  schedule.getColumn(3).width = 32;
-  for (let col = 4; col <= 3 + columnSectors.length; col++)
-    schedule.getColumn(col).width = 65;
-  for (const a of audits) {
-    const values = columnSectors.map((sector) => {
-      const items = a.items.filter((i) => sectorKey(i.sectorName) === sector);
-      if (!items.length) return null;
-      const observations = items
-        .filter((i) => i.observation)
-        .map((i) => `${i.name}: ${i.observation}`);
-      if (observations.length) return observations.join("\n");
-      return Object.entries(counts({ items }))
-        .filter(([, n]) => n)
-        .map(([state, n]) => `${n} ${STATES[state]}`)
-        .join(" · ");
-    });
-    const row = schedule.addRow([
-      excelDate(a.date),
-      a.branch.code || null,
-      a.branch.name + (a.status === "completed" ? "" : " · BORRADOR"),
-      ...values,
-    ]);
-    row.height = Math.min(
-      300,
-      Math.max(
-        45,
-        ...values.map(
-          (s) =>
-            (s || "")
-              .split("\n")
-              .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 65)), 0) *
-              15 +
-            12,
-        ),
+      "Historial de resolución": (i.resolutionEvents || [])
+        .map(
+          (e) =>
+            `${new Date(e.at).toLocaleString("es-AR", { hour12: false })}: ${e.to === "solved" ? "Solucionada" : "Pendiente"}`,
+        )
+        .join("\n"),
+      "Aclaración de firma": a.managerSignature?.name || "",
+      "Fecha y hora de firma": localDateTime(a.managerSignature?.signedAt),
+      "Firma del encargado": a.managerSignature
+        ? "Firma manuscrita de la visita completa"
+        : "Sin firma registrada · disponible en papel",
+      "Videos adjuntos": (i.videos || [])
+        .map(
+          (v) =>
+            `${videoNames.get(v.id)} · ${v.duration.toFixed(1)} s · ${(v.size / 1024 / 1024).toFixed(2)} MB${v.description ? " · " + v.description : ""}`,
+        )
+        .join("\n"),
+      ...Object.fromEntries(
+        i.photos.map((p, n) => [
+          `Fotografía ${n + 1}`,
+          p.description || `Evidencia ${n + 1}`,
+        ]),
       ),
-    );
-  }
-  schedule.getColumn(1).numFmt = "dd/mm/yyyy";
-  for (let col = 2; col <= 3 + columnSectors.length; col++)
-    schedule.getColumn(col).numFmt = "@";
-  schedule.views = [
-    { state: "frozen", xSplit: 3, ySplit: 2, showGridLines: false },
-  ];
-  schedule.eachRow((row, n) => {
+    });
     row.alignment = { vertical: "top", wrapText: true };
-    if (n <= 2) {
-      row.height = 24;
-      row.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      row.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FFB51D30" },
-      };
-    } else if (audits[n - 3]?.status !== "completed") {
-      row.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FFFFF4D8" },
-      };
-    }
-  });
-  schedule.autoFilter = {
-    from: { row: 2, column: 1 },
-    to: { row: 2, column: 3 + columnSectors.length },
+    let lines = 1;
+    row.eachCell((cell) => {
+      if (typeof cell.value === "string")
+        lines = Math.max(
+          lines,
+          ...cell.value
+            .split("\n")
+            .map((line) =>
+              Math.ceil(
+                line.length / Math.max(12, ws.getColumn(cell.col).width - 2),
+              ),
+            ),
+        );
+    });
+    row.height = Math.min(
+      409,
+      Math.max(
+        i.photos.length || a.managerSignature ? 150 : 30,
+        lines * 15 + 12,
+      ),
+    );
+    const colors = {
+      observed: "FFFBE5E8",
+      ok: "FFE5F3EA",
+      pending: "FFFFF4D8",
+      na: "FFF1F1F1",
+    };
+    row.getCell(7).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: colors[i.status] },
+    };
+    if (a.managerSignature)
+      await addImage(a.managerSignature.data, 25, row.number);
+    for (let n = 0; n < i.photos.length; n++)
+      await addImage(i.photos[n].data, 27 + n, row.number);
+  }
+  ws.columns.forEach(
+    (c, n) =>
+      (c.numFmt =
+        n === 0
+          ? "dd/mm/yyyy"
+          : [20, 23].includes(n)
+            ? "dd/mm/yyyy hh:mm"
+            : "@"),
+  );
+  ws.getRow(1).height = 42;
+  ws.getRow(1).alignment = { vertical: "middle", wrapText: true };
+  ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  ws.getRow(1).fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFB51D30" },
   };
-  schedule.pageSetup = {
+  ws.pageSetup = {
     orientation: "landscape",
     paperSize: 9,
     fitToPage: true,
     fitToWidth: 1,
     fitToHeight: 0,
-    printTitlesRow: "1:2",
+    printTitlesRow: "1:1",
   };
-  const photos = audits.flatMap((a) =>
-    a.items.flatMap((i) => i.photos.map((p) => ({ a, i, p }))),
-  );
-  if (photos.length) {
-    const sheet = wb.addWorksheet("Evidencias");
-    sheet.columns = [
-      { header: "Auditoría", key: "audit", width: 38 },
-      { header: "Sucursal", key: "branch", width: 28 },
-      { header: "Sector", key: "sector", width: 22 },
-      { header: "Control", key: "control", width: 45 },
-      { header: "Descripción", key: "description", width: 50 },
-      { header: "Fotografía", key: "photo", width: 55 },
-    ];
-    for (const { a, i, p } of photos) {
-      const row = sheet.addRow({
-        audit: auditReference(a),
-        branch: a.branch.name,
-        sector: i.sectorName,
-        control: i.name,
-        description: p.description || null,
-      });
-      row.height = 150;
-      row.alignment = { vertical: "top", wrapText: true };
-      const mime = p.data.match(/^data:image\/(jpeg|png);base64,/);
-      if (mime) {
-        const image = wb.addImage({ base64: p.data, extension: mime[1] });
-        sheet.addImage(image, {
-          tl: { col: 5, row: row.number - 1 },
-          ext: { width: 260, height: 180 },
-        });
-      } else
-        row.getCell(6).value =
-          "Evidencia disponible en el informe imprimible y respaldo.";
-    }
-    sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-    sheet.getRow(1).fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: "FFB51D30" },
-    };
-    sheet.views = [{ state: "frozen", ySplit: 1 }];
-  }
   return wb;
 }
+
 export async function excelBlob(audits, options) {
   const wb = await workbook(audits, options);
   return new Blob([await wb.xlsx.writeBuffer()], {
@@ -354,7 +276,61 @@ export async function exportExcel(audits, share = false, data) {
   const blob = await excelBlob(audits, { data }),
     name = `CAPO-auditorias-${new Date().toISOString().slice(0, 10)}.xlsx`,
     file = new File([blob], name, { type: blob.type });
-  if (share && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: "Informe CAPO" });
-  } else download(blob, name);
+  return shareFiles(
+    [
+      file,
+      ...selectedVideos(audits).map(
+        (e) => new File([videoBlob(e.video)], e.name, { type: e.video.type }),
+      ),
+    ],
+    share,
+  );
+}
+export async function shareFiles(files, share = true) {
+  if (share && navigator.canShare?.({ files })) {
+    try {
+      await navigator.share({ files, title: "Informe CAPO" });
+      return "shared";
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
+    }
+  }
+  if (files.length === 1) {
+    download(files[0], files[0].name);
+    return "downloaded";
+  }
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  for (const file of files) zip.file(file.name, await file.arrayBuffer());
+  zip.file(
+    "LEER.txt",
+    "CAPO DEMO · Informe y videos originales adjuntos.\nLos nombres de video coinciden con las referencias del informe.\nNo se requieren enlaces locales ni conexión para abrir los archivos.\n\n" +
+      files.map((f) => f.name).join("\n"),
+  );
+  const blob = await zip.generateAsync({
+    type: "blob",
+    compression: "DEFLATE",
+  });
+  download(blob, "CAPO-informe-y-videos.zip");
+  return "zip";
+}
+export async function exportVideos(audits, share = false) {
+  const files = selectedVideos(audits).map(
+    (e) => new File([videoBlob(e.video)], e.name, { type: e.video.type }),
+  );
+  if (!files.length) throw Error("No hay videos en esta selección.");
+  return shareFiles(files, share);
+}
+export async function sharePDF(file, audits) {
+  if (file.type !== "application/pdf")
+    throw Error("Seleccioná el PDF guardado de este informe.");
+  return shareFiles(
+    [
+      new File([file], "CAPO-informe.pdf", { type: "application/pdf" }),
+      ...selectedVideos(audits).map(
+        (e) => new File([videoBlob(e.video)], e.name, { type: e.video.type }),
+      ),
+    ],
+    true,
+  );
 }

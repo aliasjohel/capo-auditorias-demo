@@ -4,6 +4,7 @@ import {
   validateControlLinks,
 } from "./equivalence.js";
 import { auditReference, formatDate, brief } from "./references.js";
+import { VIDEO_TYPES } from "./video.js";
 export { auditReference, formatDate };
 export const STATES = {
   pending: "Pendiente",
@@ -17,6 +18,29 @@ export const RELATIONS = {
   continues: "Continúa pendiente",
   solved: "Anterior solucionada",
 };
+export const FOLLOWUPS = {
+  informed: "Informado",
+  pending_management: "Pendiente de gestión",
+  pending_authorization: "Pendiente de autorización",
+};
+// Los campos nuevos son opcionales: nunca se atribuye una gestión a datos antiguos.
+export function hasIntervention(i) {
+  return (
+    i.status === "observed" ||
+    !!i.observation?.trim() ||
+    !!i.photos?.length ||
+    !!i.videos?.length ||
+    !!i.claim?.trim() ||
+    !!i.followup ||
+    i.resolution === "solved" ||
+    !!i.resolvedAt ||
+    !!i.resolutionUpdatedAt ||
+    !!i.resolutionEvents?.length ||
+    !!i.previousId ||
+    (!!i.relation && i.relation !== "new")
+  );
+}
+export const interventionItems = (items) => items.filter(hasIntervention);
 export const uid = () => crypto.randomUUID();
 export const now = () => new Date().toISOString();
 export const auditOrder = (a, b) =>
@@ -78,6 +102,7 @@ export function createAudit(data, fields) {
       observation: "",
       photos: [],
       relation: "new",
+      followup: "",
       previousId: "",
       resolution: "pending",
       claim: "",
@@ -111,7 +136,9 @@ export function history(data, branchId, controlId, excludeId) {
 }
 export function pendingWithEvidence(a) {
   return a.items.filter(
-    (i) => i.status === "pending" && (i.observation.trim() || i.photos.length),
+    (i) =>
+      i.status === "pending" &&
+      (i.observation.trim() || i.photos.length || i.videos?.length),
   );
 }
 function validDate(value) {
@@ -210,7 +237,7 @@ export function linkedAntecedentLabel(data, audit, item, { sectorId } = {}) {
     sectorId && result.item?.sectorId !== sectorId
       ? "Descripción de otro sector omitida"
       : brief(result.item?.observation) || "Sin descripción disponible";
-  return `${formatDate(result.audit.date)} · ${auditReference(result.audit)} · ${description}${result.valid ? "" : " · Vínculo histórico a revisar"}`;
+  return `${formatDate(result.audit.date)} · ${result.audit.startTime || "Sin horario"} · ${description}${result.valid ? "" : " · Vínculo histórico a revisar"}`;
 }
 export function validateAudit(a, data, { validateLinks = true } = {}) {
   const errors = [];
@@ -250,6 +277,7 @@ export function filtered(data, f = {}) {
           (!f.sector || i.sectorId === f.sector) &&
           (!f.control || controlsEquivalent(data, i.id, f.control)) &&
           (!f.controlStatus || i.status === f.controlStatus) &&
+          (!f.followup || i.followup === f.followup) &&
           (!f.resolution ||
             (i.status === "observed" && i.resolution === f.resolution)) &&
           (!f.search ||
@@ -272,6 +300,7 @@ export function filtered(data, f = {}) {
           f.pending ||
           f.recurrence ||
           f.controlStatus ||
+          f.followup ||
           f.resolution
         ),
     )
@@ -313,6 +342,16 @@ export function validateBackup(b) {
     }
   }
   validateControlLinks(d);
+  if (
+    d.videoLimits &&
+    (!Number.isFinite(d.videoLimits.seconds) ||
+      d.videoLimits.seconds < 1 ||
+      d.videoLimits.seconds > 300 ||
+      !Number.isFinite(d.videoLimits.megabytes) ||
+      d.videoLimits.megabytes < 1 ||
+      d.videoLimits.megabytes > 100)
+  )
+    throw Error("Límites de video inválidos.");
   if (!Number.isInteger(d.checklistVersion) || d.checklistVersion < 1)
     throw Error("Versión de checklist inválida.");
   if (
@@ -392,6 +431,9 @@ export function validateBackup(b) {
         !str(i.observation) ||
         !Array.isArray(i.photos) ||
         !Object.keys(RELATIONS).includes(i.relation) ||
+        (i.followup !== undefined &&
+          i.followup !== "" &&
+          !Object.hasOwn(FOLLOWUPS, i.followup)) ||
         !["pending", "solved"].includes(i.resolution) ||
         !str(i.claim) ||
         (i.previousId && !validId(i.previousId)) ||
@@ -399,6 +441,35 @@ export function validateBackup(b) {
       )
         throw Error("Punto de auditoría inválido.");
       seen.add(i.id);
+      if (i.videos !== undefined && !Array.isArray(i.videos))
+        throw Error("Evidencias de video inválidas.");
+      for (const v of i.videos || []) {
+        const mime = v?.data?.match(
+          /^data:(video\/(?:mp4|webm|quicktime|3gpp|ogg));base64,([A-Za-z0-9+/]+={0,2})$/,
+        );
+        const bytes = mime
+          ? (mime[2].length * 3) / 4 -
+            (mime[2].endsWith("==") ? 2 : mime[2].endsWith("=") ? 1 : 0)
+          : -1;
+        if (
+          !validId(v?.id) ||
+          photos.has(v.id) ||
+          !str(v.name) ||
+          !v.name.trim() ||
+          !str(v.description) ||
+          !VIDEO_TYPES.includes(v.type) ||
+          !mime ||
+          mime[1] !== v.type ||
+          !Number.isInteger(v.size) ||
+          v.size !== bytes ||
+          !Number.isFinite(v.duration) ||
+          v.duration <= 0 ||
+          !Number.isFinite(Date.parse(v.createdAt)) ||
+          (v.checksum !== undefined && !/^[a-f0-9]{64}$/.test(v.checksum))
+        )
+          throw Error("Evidencia de video inválida.");
+        photos.add(v.id);
+      }
       for (const p of i.photos) {
         if (
           !validId(p.id) ||

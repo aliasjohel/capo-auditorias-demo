@@ -220,9 +220,10 @@ test("informes de Dirección completos y extractos por sector no modifican ni fi
   a.managerFeedback = "DEMO · Nota global del encargado";
   a.status = "completed";
   d.audits = [a];
+  a.items.forEach(i=>i.observation="DEMO · Información registrada");
   const snapshot = JSON.stringify(a);
-  const direction = selectReport(d, { sector: a.items[0].sectorId });
-  assert.equal(direction[0].items.length, 2);
+  const direction = selectReport(d, { sector: a.items[0].sectorId }, {includeVisitNotes:true});
+  assert.equal(direction[0].items.length, 1);
   assert.equal(direction[0].managerFeedback, a.managerFeedback);
   const sector = selectReport(
     d,
@@ -240,7 +241,7 @@ test("informes de Dirección completos y extractos por sector no modifican ni fi
     /Seleccioná/,
   );
 });
-test("Excel conserva A:H de Cronograma, fecha tipada y omite sectores fuera del extracto", async () => {
+test("Excel concentra controles intervenidos, fecha tipada y aislamiento de sector en una hoja", async () => {
   const d = migrateOfficialChecklist(initialData()).data;
   d.branches.push({
     id: uid(),
@@ -264,30 +265,17 @@ test("Excel conserva A:H de Cronograma, fecha tipada y omite sectores fuera del 
     {},
     { audience: "sector", sectorId: a.items[0].sectorId },
   );
-  const wb = await workbook(reports),
-    s = wb.getWorksheet("Cronograma");
-  assert.deepEqual(
-    [1, 2].map((r) =>
-      Array.from(
-        { length: 8 },
-        (_, c) => s.getRow(r).getCell(c + 1).value ?? null,
-      ),
-    ),
-    official.cronogramaHeaders.map((row, i) =>
-      row.map((value, j) => (i === 1 && j === 1 ? "Código" : value)),
-    ),
-  );
-  assert.ok(s.getCell("A3").value instanceof Date);
-  assert.equal(s.getCell("B3").value, "0001");
-  assert.match(s.getCell("D3").value, /Observación caja/);
-  assert.equal(s.getCell("G3").value, null);
-  assert.equal(s.getCell("B3").numFmt, "@");
-  assert.equal(wb.getWorksheet("Controles").rowCount, 17);
-  const full = await workbook([a]);
-  assert.match(
-    full.getWorksheet("Cronograma").getCell("E3").value,
-    /11 Pendiente/,
-  );
+  const wb=await workbook(reports), sheet=wb.getWorksheet('Controles');
+  assert.deepEqual(wb.worksheets.map(s=>s.name),['Controles']);
+  assert.equal(sheet.rowCount,2);
+  assert.ok(sheet.getCell('A2').value instanceof Date);
+  assert.equal(sheet.getCell('M2').value,'0001');
+  assert.equal(sheet.getCell('M2').numFmt,'@');
+  assert.match(sheet.getCell('H2').value,/Observación caja/);
+  assert.ok(!JSON.stringify(sheet.getSheetValues()).includes('Solo sistema'));
+  const full=await workbook([a]);
+  assert.equal(full.getWorksheet('Controles').rowCount,3);
+
 });
 test("respaldo acepta versiones previas y conserva comentarios/firma; rechaza firmas no raster", () => {
   const d = legacy();

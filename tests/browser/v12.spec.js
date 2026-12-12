@@ -106,21 +106,12 @@ async function reports(
   p,
   { scope = "all", audience = "direction", sector = "", drafts = false } = {},
 ) {
-  await p.getByRole("button", { name: "Generar informe", exact: true }).click();
-  await p.getByLabel("Alcance de controles").selectOption(scope);
-  await p.getByLabel("Tipo de informe").selectOption(audience);
-  if (sector)
-    await p
-      .getByLabel("Sector del informe", { exact: true })
-      .selectOption(sector);
-  if (drafts)
-    await p
-      .getByLabel("Incluir auditorías en curso como informes provisionales")
-      .check();
-  await p
-    .getByRole("dialog")
-    .getByRole("button", { name: "Generar informe", exact: true })
-    .click();
+  await p.getByLabel('Alcance de controles').selectOption(scope);
+  await p.getByLabel('Tipo de informe').selectOption(audience);
+  await p.getByLabel('Sector',{exact:true}).selectOption(sector);
+  await p.getByLabel('Incluir auditorías en curso como informes provisionales').setChecked(drafts);
+  await p.getByLabel('Incluir observaciones generales y del encargado en el extracto por sector').setChecked(audience!=='sector');
+  await p.getByRole('button',{name:'Generar informe',exact:true}).click();
 }
 test("anotación pendiente sugiere revisar sin cambiar el estado; advertencia permite acceso directo y confirmación expresa", async ({
   page: p,
@@ -269,7 +260,7 @@ test("equivalencias reúnen historia sin copiar observaciones ni fotos y conserv
   const saved = await getData(p);
   expect(JSON.stringify(saved.audits)).toBe(before);
   expect(saved.controls.find((c) => c.id === manual.id).active).toBe(false);
-  await nav(p, "Nueva auditoría");
+  await nav(p, "Iniciar control");
   await p
     .getByLabel("Sucursal *", { exact: true })
     .selectOption(d.branches[0].id);
@@ -419,10 +410,10 @@ test("restaurar un vínculo histórico inconsistente lo conserva y lo advierte",
   await expect(p.locator("#main")).toContainText("vínculos para revisar");
   const row = p
     .locator("#main tbody tr")
-    .filter({ hasText: auditReference(past) });
+    .filter({ hasText: '04/12/2026' });
   await row.getByRole("button", { name: "Ver detalle" }).click();
   await expect(p.getByRole("dialog")).toContainText(
-    "Se conservaron las relaciones originales",
+    "Vínculo histórico a revisar",
   );
   expect(
     (await getData(p)).audits.find((a) => a.id === past.id).items[0].previousId,
@@ -443,7 +434,7 @@ test("filtros combinados diferencian auditorías y controles; informes de irregu
   repeated.relation = "recurrence";
   repeated.previousId = a.id;
   repeated.previousControlId = a.items[0].id;
-  audit(d);
+  audit(d).items[0].observation='DEMO · Borrador con intervención';
   await seed(p, d);
   await nav(p, "Informes");
   await p
@@ -483,12 +474,10 @@ test("filtros combinados diferencian auditorías y controles; informes de irregu
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await readFile(await (await dl).path()));
   expect(book.getWorksheet("Controles").rowCount).toBe(3);
-  expect(book.getWorksheet("Cronograma").getCell("E3").value ?? "").toBe("");
+  expect(book.getWorksheet("Cronograma")).toBeUndefined();
   expect(book.getWorksheet("Controles").getCell("H2").formula).toBeUndefined();
-  expect(book.getWorksheet("Controles").getCell("J3").value).toContain(
-    auditReference(a),
-  );
-  expect(book.getWorksheet("Controles").getCell("J3").value).toContain(
+  expect(JSON.stringify(book.getWorksheet("Controles").getSheetValues())).not.toContain("CA-");
+  expect(book.getWorksheet("Controles").getCell("S3").value).toContain(
     "02/12/2026",
   );
   await p.getByRole("button", { name: "Cerrar", exact: true }).click();
@@ -592,7 +581,7 @@ test("impresión profesional incluye fotos y referencias y respeta el sector sel
   await p.emulateMedia({ media: "print" });
   await expect(p.locator("#app")).not.toBeVisible();
   await expect(p.getByRole("dialog")).not.toContainText("NO DEBE FIGURAR");
-  await expect(p.getByRole("dialog")).toContainText(auditReference(a));
+  await expect(p.getByRole("dialog")).not.toContainText("CA-");
   await p
     .getByRole("dialog")
     .screenshot({ path: info.outputPath("v12-impresion.png") });
@@ -642,6 +631,8 @@ test("actualización real del service worker conserva el borrador e IndexedDB", 
       a = audit(d);
     a.items[0].observation = "DEMO · Borrador previo a actualización";
     a.items[0].photos = [{id:uid(),data:photo,description:'DEMO · Evidencia persistente'}];
+    const videoBytes=await readFile('tests/fixtures/demo-video.webm');
+    a.items[0].videos=[{id:uid(),name:'demo-video.webm',type:'video/webm',duration:2,size:videoBytes.length,data:'data:video/webm;base64,'+videoBytes.toString('base64'),createdAt:new Date().toISOString(),description:'DEMO · Video conservado al actualizar'}];
     a.managerSignature = {name:'DEMO · Firmante',data:photo,signedAt:new Date().toISOString()};
     await seed(p, d, url);
     await p.evaluate(() => navigator.serviceWorker.ready);

@@ -1,29 +1,49 @@
-# Verificación de CAPO Auditorías v1.2 DEMO
+# Verificación de CAPO Auditorías v1.3 DEMO
 
-Fecha: 11 de diciembre de 2026.
+Fecha: 11 de diciembre de 2026. Perfiles aislados; información ficticia y videos sintéticos. El proyecto anterior se respaldó antes de editar. No se reinician ni migran destructivamente las bases existentes.
 
 ## Regresión
 
-34 pruebas de lógica aprobadas. Suite de navegador: 24 casos en Edge y dos en Chrome; 26 de 26 aprobadas en una ejecución completa. Incluyen filtros, finalización, equivalencias, antecedentes, pendientes, fotografía, dictado simulado, firma táctil, informes, impresión, Excel e importación. Los tests usan datos ficticios y perfiles temporales.
+**40/40 pruebas de lógica aprobadas. 30/30 pruebas de navegador aprobadas** en una ejecución completa. Tras los ajustes visuales de impresión y proporción de imágenes se repitieron y aprobaron los tres casos afectados de informes, PDF y actualización. Se mantienen importación de checklist, cronograma, historial, fotos, dictado simulado, validación de finalización, equivalencias, antecedentes y conflictos entre ventanas.
 
-## Persistencia
+## Inicio y filtros
 
-IndexedDB, recarga, respaldo/restauración sin duplicados y conflicto entre ventanas comprobados. La actualización compara el estado completo antes/después, incluidos sucursales, configuración, borrador, fotografía y firma, y conserva el caché de otra aplicación simulada.
+Comprobado el único acceso Iniciar control en las pantallas principales, su navegación móvil y la ausencia del formulario de filtros duplicado en el detalle. Los tres seguimientos nuevos persisten sin modificar la relación histórica. Resolución mantiene exactamente sus dos opciones. Dirección y sector respetan los filtros, incluso al volver desde la vista previa.
 
-## Instalación
+## Selección de intervenciones
 
-Chrome con perfiles persistentes temporales: manifiesto válido, iconos disponibles y cero errores de instalabilidad mediante DevTools. Comprobado en Windows y con emulación móvil de Android (agente de usuario, viewport y tacto). Instalación limpia: 51 ejercicios ficticios, cinco sectores, cero sucursales y cero auditorías. La emulación no sustituye la instalación en un teléfono físico. La URL pública también pasó la comprobación de instalabilidad. Tras fijar la identidad del manifiesto en `/capo-auditorias-demo/`, la instalación nativa mediante PWA.install y la apertura mediante PWA.launch funcionaron en Windows con Chrome y un perfil temporal. Se verificó la carga de CAPO en el destino lanzado y luego se desinstaló la copia de prueba. La comprobación automatizada de display-mode: standalone devolvió false incluso al solicitar ventana; no se da por validado ese modo de presentación.
+Comprobados Observado, comentario en OK, fotografía, video como única evidencia, acción de seguimiento, reclamo y resolución revertida. Se excluyen OK/No aplica/pendientes vacíos. Se comparan los datos antes/después para verificar que las proyecciones no modifican originales. Un caso sin intervenciones produce un informe breve y un Excel válido con encabezados sin filas de checklist.
+
+## Excel, PDF, impresión y compartir
+
+Una sola hoja Controles, encabezados fijos, filtros y fechas tipadas. Códigos de sucursal con ceros iniciales conservados; fórmulas ingresadas por el usuario tratadas como texto. Firmas y fotografías incrustadas en la misma hoja; sin UUID ni referencias CA- de auditoría, tampoco enlaces blob temporales.
+
+Pruebas de ZIP y Web Share simulado: el video adjunto coincide byte a byte con el original. La selección por sector excluye los controles y evidencias de otros sectores. El PDF se genera desde la misma selección; se probó adjuntarlo con sus videos originales al compartir. La disponibilidad de destinos reales de Web Share depende del sistema operativo.
+
+PDF renderizado e inspeccionado visualmente. El caso de dos intervenciones, video identificado, notas y firma cabe en una página A4. Se conservan fotos, firma opcional/papel y observaciones pertinentes. Los informes largos pueden ocupar varias páginas según el contenido.
+
+## Firma manuscrita
+
+Dibujo mediante mouse y eventos táctiles, limpieza, confirmación, aclaración y fecha/hora. Persistencia de borrador y restauración; invalidación al modificar el contenido firmado. Firma incrustada en Excel e impresión. No se presenta como firma digital certificada.
+
+## Video y almacenamiento
+
+Video WebM real de prueba: carga, lectura de duración, reproducción offline, eliminación antes de finalizar, descarga original idéntica, respaldo/restauración y checksum. Rechazo de duración superior a 30 segundos, tamaño superior al configurado, metadatos/tipos inválidos y espacio insuficiente. Cambiar límites no elimina videos existentes. Los respaldos previos sin campos nuevos siguen siendo válidos. Un checksum incorrecto impide restaurar el video alterado.
 
 ## Actualización y offline
 
-Service worker real bajo `/capo-auditorias-demo/`: detección automática al recuperar conexión, aviso, «Más tarde», recarga offline y «Actualizar ahora». Conservación exacta del estado completo. Un fallo de escritura simulado bloquea la activación/recarga y conserva la versión guardada. La aplicación y el exportador Excel funcionan sin conexión después de la primera carga. También se simuló una publicación con HTML desactualizado: la comprobación SHA-256 impide instalar esa mezcla, mantiene la versión activa y permite reintentar cuando todos los archivos están disponibles.
+Service worker real bajo la subruta pública: detección automática, Más tarde, recarga offline y Actualizar ahora. Comparación exacta de todo IndexedDB, incluidas fotos, firma y video. Un fallo simulado de guardado impide activar/recargar. La integridad SHA-256 impide aceptar una publicación incompleta; el caché de otra aplicación simulada se conserva.
 
-Prueba adicional sobre dos publicaciones reales de GitHub Pages: HTTPS, «Más tarde», «Actualizar ahora», conservación exacta de IndexedDB y funcionamiento offline de la nueva compilación aprobados. Cero errores de ejecución de página durante esa prueba.
+La aceptación del despliegue se verifica adicionalmente desde un perfil temporal que mantiene la versión pública anterior, con datos ficticios. El resultado de esa comprobación pública y del workflow se comunica en la entrega de la actualización.
 
-## Publicación y confidencialidad
+## Instalación e icono
 
-Repositorio nuevo, sin historial del proyecto interno. Catálogo ficticio separado, base de datos propia e iconos provisionales conservados. Revisión de archivos a publicar sin planillas originales, respaldos, credenciales, dependencias instaladas, resultados de pruebas ni fotografías del usuario. GitHub Pages recibe únicamente la compilación estática.
+Chrome Windows y Android emulado: manifiesto e iconos válidos y sin errores de instalabilidad. La identidad del manifiesto continúa siendo `/capo-auditorias-demo/`. La imagen original del icono se conserva sin cambios; se generan versiones redimensionadas sin recorte ni rediseño y un favicon ICO con varios tamaños. Los nuevos nombres de archivo permiten refrescar las referencias del manifiesto y el caché de la app.
 
-## Límites
+## Límites pendientes
 
-Pendiente confirmar apertura en ventana independiente en Windows, instalación en Android físico y permisos reales de cámara/micrófono. El dictado automatizado se prueba con simulación; la disponibilidad real depende del navegador y puede necesitar internet. Sin autenticación ni sincronización remota. El navegador puede borrar almacenamiento por limpieza o falta de espacio: exportar respaldos externos. Mantener la URL, el dispositivo y el perfil; los datos de localhost no migran automáticamente a Pages. Icono definitivo y checklist operativo público pendientes de autorización.
+Falta probar la captura de cámara, codecs y destinos de compartir en un Android físico. El dictado real y los permisos dependen del navegador. El refresco del icono de un acceso directo ya instalado depende de Chrome/Android/Windows y puede demorarse; no se deben borrar datos para forzarlo. No se garantiza el modo de ventana independiente a través de la automatización de Chrome.
+
+Excel y PDF no reproducen videos incrustados: contienen la identificación y se comparten junto con los originales. Para PDF se usa el diálogo del navegador; después se selecciona el archivo guardado para adjuntarlo con los videos. Los videos y respaldos grandes pueden consumir mucha memoria/almacenamiento. La limpieza de datos del navegador o pérdida del equipo requiere recuperar un respaldo externo.
+
+No hay autenticación ni sincronización remota; no se creó Supabase ni se contrataron servicios pagos. No se publica el checklist interno ni datos reales.

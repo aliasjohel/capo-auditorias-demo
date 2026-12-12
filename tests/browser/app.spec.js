@@ -70,7 +70,7 @@ async function setup(p) {
   await p.getByRole("button", { name: "Guardar", exact: true }).click();
 }
 async function start(p) {
-  await nav(p, "Nueva auditoría");
+  await nav(p, "Iniciar control");
   await p
     .getByLabel("Sucursal *", { exact: true })
     .selectOption({ label: "DEMO-01 · DEMO · Centro" });
@@ -144,7 +144,7 @@ test("flujo completo: persistencia, evidencia, validación, historial y Excel", 
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await readFile(path));
   expect(wb.getWorksheet("Controles").getCell("H2").value).toContain("$100");
-  expect(wb.getWorksheet("Controles").getCell("M2").value).toBe(1);
+  expect(wb.getWorksheet("Controles").getImages().length).toBe(1);
   await start(p);
   await p.getByRole("button", { name: "Ver historial", exact: true }).click();
   await expect(p.getByRole("dialog")).toContainText("Diferencia de prueba");
@@ -165,8 +165,9 @@ test("flujo completo: persistencia, evidencia, validación, historial y Excel", 
   await p.getByRole("button", { name: "Ver historial", exact: true }).click();
   await p.getByRole("button", { name: "Vincular como reincidencia" }).click();
   await expect(p.getByLabel("Seguimiento de la incidencia")).toHaveValue(
-    "recurrence",
+    "",
   );
+  await p.getByLabel('Seguimiento de la incidencia').selectOption('informed');
   await finish(p);
   await p.getByLabel("Sector", { exact: true }).selectOption({ label: "Caja" });
   await p.getByLabel("Incidencias reincidentes", { exact: true }).check();
@@ -215,7 +216,7 @@ test("móvil: sin desbordamiento y navegación táctil", async ({
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
   await p.getByRole("button", { name: "Abrir menú" }).click();
-  await nav(p, "Nueva auditoría");
+  await nav(p, "Iniciar control");
   await expect(p.getByLabel("Sucursal *", { exact: true })).toBeVisible();
   expect(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -228,6 +229,7 @@ test("modificar checklist conserva auditoría finalizada; backup valida y no dup
   await setup(p);
   await start(p);
   await p.getByLabel("OK", { exact: true }).check();
+  await p.getByLabel('Observaciones',{exact:true}).fill('DEMO · Nota para conservar el detalle histórico');
   await finish(p);
   await nav(p, "Configuración");
   await p
@@ -362,7 +364,7 @@ test("cancelar formularios completos no crea registros", async ({
   page: p,
 }) => {
   await setup(p);
-  await nav(p, "Nueva auditoría");
+  await nav(p, "Iniciar control");
   await p
     .getByLabel("Sucursal *", { exact: true })
     .selectOption({ label: "DEMO-01 · DEMO · Centro" });

@@ -1,3 +1,10 @@
+import {
+  readVideo,
+  videoLimits,
+  videoBlob,
+  selectedVideos,
+  verifyVideoIntegrity,
+} from "./video.js";
 import "./style.css";
 import {
   createIcons,
@@ -35,6 +42,8 @@ import {
 import {
   STATES,
   RELATIONS,
+  FOLLOWUPS,
+  hasIntervention,
   uid,
   now,
   localDate,
@@ -49,7 +58,13 @@ import {
   auditOrder,
 } from "./domain.js";
 import { readData, writeData } from "./db.js";
-import { exportExcel, download } from "./export.js";
+import {
+  exportExcel,
+  download,
+  exportVideos,
+  sharePDF,
+  shareFiles,
+} from "./export.js";
 import {
   OFFICIAL_CATALOG,
   migrateOfficialChecklist,
@@ -63,6 +78,7 @@ import {
   reportHTML,
   managerHTML,
   signatureHTML,
+  videoEvidenceHTML,
 } from "./reports.js";
 import { signaturePad } from "./signature.js";
 import {
@@ -73,7 +89,7 @@ import {
   linkedAntecedentLabel,
   linkWarnings,
 } from "./domain.js";
-import { auditReference, formatDate, brief } from "./references.js";
+import { formatDate, brief } from "./references.js";
 import {
   rootControlId,
   linkControls,
@@ -143,11 +159,19 @@ async function boot() {
     configTab = "branches",
     saveQueue = Promise.resolve(),
     saving = 0,
+    pendingMedia = 0,
     saveError = "",
     installEvent,
     registration,
     recognition,
     updateRequested = false;
+  let reportPrefs = {
+    audience: "direction",
+    scope: "all",
+    sectorId: "",
+    includeDrafts: false,
+    includeVisitNotes: true,
+  };
   let filters = {},
     historySource = null;
   let checklistImport, pad, lastReport, detailAuditId;
@@ -168,7 +192,7 @@ async function boot() {
   }
   const routes = [
     ["home", "Inicio", "layout-dashboard"],
-    ["new", "Nueva auditoría", "clipboard-plus"],
+    ["new", "Iniciar control", "clipboard-plus"],
     ["drafts", "Auditorías en curso", "clipboard-list"],
     ["history", "Cronograma e historial", "calendar-days"],
     ["reports", "Informes", "chart-no-axes-combined"],
@@ -260,10 +284,11 @@ async function boot() {
       i.previousId,
       i.previousControlId,
     );
-    return `<label class="full">Observación anterior vinculada *<select data-item-field="previousId" data-id="${i.id}"><option value="">Seleccioná el antecedente</option>${previous.map((h) => option(`${h.audit.id}|${h.item.id}`, `${fmt(h.audit.date)} · ${h.audit.startTime || ""} · ${auditReference(h.audit)} · ${brief(h.item.observation)}`, `${i.previousId}|${i.previousControlId || linked.item?.id || i.id}`)).join("")}</select><small>La vinculación es manual. Solo se admiten antecedentes cronológicamente anteriores.</small></label>`;
+    return `<label class="full">Observación anterior vinculada *<select data-item-field="previousId" data-id="${i.id}"><option value="">Seleccioná el antecedente</option>${previous.map((h) => option(`${h.audit.id}|${h.item.id}`, `${fmt(h.audit.date)} · ${h.audit.startTime || ""} · ${brief(h.item.observation)}`, `${i.previousId}|${i.previousControlId || linked.item?.id || i.id}`)).join("")}</select><small>La vinculación es manual. Solo se admiten antecedentes cronológicamente anteriores.</small></label>`;
   }
   function adviceHTML(i) {
-    return i.status === "pending" && (i.observation.trim() || i.photos.length)
+    return i.status === "pending" &&
+      (i.observation.trim() || i.photos.length || i.videos?.length)
       ? `<div class="notice compact"><div><strong>Revisá el estado de este control</strong><p>Tiene anotaciones o fotografías y sigue Pendiente. Un comentario no implica necesariamente una irregularidad.</p>${button("mark-observed", "Marcar como Observado", "secondary", `data-id="${i.id}"`)}</div></div>`
       : "";
   }
@@ -331,7 +356,7 @@ async function boot() {
         ? "Auditoría en curso"
         : routes.find((r) => r[0] === page)?.[1] || "CAPO";
     $("#app").innerHTML =
-      `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark">${icon("clipboard-list")}</span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && data.audits.some((a) => a.status === "draft") ? `<b>${data.audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span><span class="top-avatar">AU</span></div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : backup()}</main><footer><span>CAPO v1.2 DEMO · demo.2 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
+      `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}capo-icon-192-v13.png" alt="Icono CAPO"></span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && data.audits.some((a) => a.status === "draft") ? `<b>${data.audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span><span class="top-avatar">AU</span></div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : backup()}</main><footer><span>CAPO v1.3 DEMO · demo.3 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
     decorate();
     updateSave();
   }
@@ -348,7 +373,7 @@ async function boot() {
         .sort(auditOrder)
         .slice(0, 5),
       draft = data.audits.filter((a) => a.status === "draft");
-    return `${heading("PANEL GENERAL", "Cada control cuenta.", "Todo lo que necesitás para acompañar tus sucursales.", button("nav", `${icon("plus")} Nueva auditoría`, "primary", 'data-page="new"'))}<section class="welcome"><div><span class="pill">CONTROL, ORDEN Y SEGUIMIENTO</span><h2>Una visita. Toda la información.</h2><p>Registrá tus controles y evidencias.<br>El historial se organiza automáticamente.</p>${button("nav", `Iniciar una auditoría ${icon("clipboard-plus")}`, "yellow", 'data-page="new"')}</div><div class="welcome-art" aria-hidden="true"><div class="art-sheet"><div class="art-clip"></div><b>CAPO <span>CHECKLIST</span></b><div>✓ <em></em></div><div>✓ <em></em></div><div>✓ <em></em></div><small>Todo bajo control</small></div><span class="art-check">${icon("check-check")}</span></div></section><div class="stats">${[
+    return `${heading("PANEL GENERAL", "Cada control cuenta.", "Todo lo que necesitás para acompañar tus sucursales.")}<section class="welcome"><div><span class="pill">CONTROL, ORDEN Y SEGUIMIENTO</span><h2>Una visita. Toda la información.</h2><p>Registrá tus controles y evidencias.<br>El historial se organiza automáticamente.</p></div><div class="welcome-art" aria-hidden="true"><div class="art-sheet"><div class="art-clip"></div><b>CAPO <span>CHECKLIST</span></b><div>✓ <em></em></div><div>✓ <em></em></div><div>✓ <em></em></div><small>Todo bajo control</small></div><span class="art-check">${icon("check-check")}</span></div></section><div class="stats">${[
       ["Auditorías realizadas", m.completed, "clipboard-list", "red"],
       ["Sucursales visitadas", m.branches, "building-2", "blue"],
       ["Observaciones detectadas", m.observed, "circle-alert", "amber"],
@@ -361,10 +386,10 @@ async function boot() {
       )
       .join(
         "",
-      )}</div><div class="dashboard-grid"><section class="card"><div class="section-head"><div><h2>Últimas auditorías</h2><p>El registro de tus visitas más recientes</p></div>${button("nav", "Ver historial", "text-button", 'data-page="history"')}</div>${recent.length ? auditTable(recent) : empty("Tu próxima visita empieza acá", "Al finalizar una auditoría, aparecerá automáticamente en este panel.", button("nav", "Crear primera auditoría", "secondary", 'data-page="new"'))}</section><section class="card quick"><div class="section-head"><h2>Tu espacio de trabajo</h2></div><div class="quick-body">${button("nav", `${icon("clipboard-list")}<span>Auditorías en curso<small>${draft.length} borrador${draft.length === 1 ? "" : "es"} guardado${draft.length === 1 ? "" : "s"}</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="drafts"')}${button("nav", `${icon("building-2")}<span>Administrar sucursales<small>${data.branches.filter((b) => b.active).length} sucursales activas</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="settings"')}<div class="local-note">${icon("database-backup")}<strong>Tus datos viajan con vos</strong><p>Trabajá sin conexión después de la primera carga. Hacé respaldos periódicos: los datos se guardan solo en este dispositivo.</p>${button("nav", "Crear copia de seguridad", "text-button", 'data-page="backup"')}</div></div></section></div>${!data.controls.length ? `<div class="notice">${icon("circle-alert")}<div><strong>Checklist pendiente de configuración</strong><p>No hay controles configurados. Agregalos manualmente o importá el checklist ficticio de demostración desde Configuración.</p></div>${button("nav", "Configurar", "secondary", 'data-page="settings"')}</div>` : ""}`;
+      )}</div><div class="dashboard-grid"><section class="card"><div class="section-head"><div><h2>Últimas auditorías</h2><p>El registro de tus visitas más recientes</p></div>${button("nav", "Ver historial", "text-button", 'data-page="history"')}</div>${recent.length ? auditTable(recent) : empty("Tu próxima visita empieza acá", "Al finalizar una auditoría, aparecerá automáticamente en este panel.")}</section><section class="card quick"><div class="section-head"><h2>Tu espacio de trabajo</h2></div><div class="quick-body">${button("nav", `${icon("clipboard-list")}<span>Auditorías en curso<small>${draft.length} borrador${draft.length === 1 ? "" : "es"} guardado${draft.length === 1 ? "" : "s"}</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="drafts"')}${button("nav", `${icon("building-2")}<span>Administrar sucursales<small>${data.branches.filter((b) => b.active).length} sucursales activas</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="settings"')}<div class="local-note">${icon("database-backup")}<strong>Tus datos viajan con vos</strong><p>Trabajá sin conexión después de la primera carga. Hacé respaldos periódicos: los datos se guardan solo en este dispositivo.</p>${button("nav", "Crear copia de seguridad", "text-button", 'data-page="backup"')}</div></div></section></div>${!data.controls.length ? `<div class="notice">${icon("circle-alert")}<div><strong>Checklist pendiente de configuración</strong><p>No hay controles configurados. Agregalos manualmente o importá el checklist ficticio de demostración desde Configuración.</p></div>${button("nav", "Configurar", "secondary", 'data-page="settings"')}</div>` : ""}`;
   }
   function newForm() {
-    return `${heading("REGISTRO DE VISITA", "Nueva auditoría", "Completá los datos de la visita para comenzar el checklist.")}<div class="form-layout"><form id="new-audit" class="card padded"><h2>Datos de la auditoría</h2><p class="muted">Los campos con * son obligatorios.</p><div class="form-grid"><label class="full">Sucursal *<select name="branchId" required><option value="">Seleccioná una sucursal</option>${data.branches
+    return `${heading("REGISTRO DE VISITA", "Iniciar control", "Completá los datos de la visita para comenzar el checklist.")}<div class="form-layout"><form id="new-audit" class="card padded"><h2>Datos de la auditoría</h2><p class="muted">Los campos con * son obligatorios.</p><div class="form-grid"><label class="full">Sucursal *<select name="branchId" required><option value="">Seleccioná una sucursal</option>${data.branches
       .filter((b) => b.active)
       .map((b) => option(b.id, `${b.code ? b.code + " · " : ""}${b.name}`))
       .join(
@@ -373,7 +398,7 @@ async function boot() {
   }
   function drafts() {
     const rows = data.audits.filter((a) => a.status === "draft");
-    return `${heading("TRABAJO GUARDADO", "Auditorías en curso", "Continuá donde lo dejaste. Tus borradores se guardan automáticamente.", button("nav", `${icon("plus")} Nueva auditoría`, "primary", 'data-page="new"'))}<section class="card">${rows.length ? `<div class="draft-grid">${rows.map((a) => `<article class="draft-card"><div>${badge("draft")}<span class="muted">${fmt(a.date)}</span></div><h2>${esc(a.branch.name)}</h2><p>${esc(a.auditor)} · ${esc(a.startTime)}</p><div class="progress"><span style="width:${progress(a)}%"></span></div><p>${progress(a)}% completado · ${a.items.length} controles</p>${button("resume", "Continuar auditoría", "primary", `data-id="${a.id}"`)} ${button("delete-draft", icon("trash-2"), "icon-button", `data-id="${a.id}" aria-label="Eliminar borrador"`)}</article>`).join("")}</div>` : empty("No hay auditorías en curso", "Iniciá una visita para comenzar a registrar tus controles.")}</section>`;
+    return `${heading("TRABAJO GUARDADO", "Auditorías en curso", "Continuá donde lo dejaste. Tus borradores se guardan automáticamente.")}<section class="card">${rows.length ? `<div class="draft-grid">${rows.map((a) => `<article class="draft-card"><div>${badge("draft")}<span class="muted">${fmt(a.date)}</span></div><h2>${esc(a.branch.name)}</h2><p>${esc(a.auditor)} · ${esc(a.startTime)}</p><div class="progress"><span style="width:${progress(a)}%"></span></div><p>${progress(a)}% completado · ${a.items.length} controles</p>${button("resume", "Continuar auditoría", "primary", `data-id="${a.id}"`)} ${button("delete-draft", icon("trash-2"), "icon-button", `data-id="${a.id}" aria-label="Eliminar borrador"`)}</article>`).join("")}</div>` : empty("No hay auditorías en curso", "Iniciá una visita para comenzar a registrar tus controles.")}</section>`;
   }
   function editor() {
     const a = audit();
@@ -420,12 +445,12 @@ async function boot() {
       )
       .join(
         "",
-      )}</fieldset><label>Observaciones ${i.status === "observed" ? "*" : ""}<textarea rows="3" data-item-field="observation" data-id="${i.id}" placeholder="Describí lo que encontraste en este control…">${esc(i.observation)}</textarea></label><div data-advice="${i.id}">${adviceHTML(i)}</div><div class="control-tools">${button("dictate", `${icon("mic")} Dictar`, "secondary", `data-id="${i.id}"`)}<label class="file-button">${icon("camera")} Adjuntar fotos<input type="file" accept="image/*" multiple data-photo-upload="${i.id}"></label><label class="file-button">${icon("camera")} Usar cámara<input type="file" accept="image/*" capture="environment" data-photo-upload="${i.id}"></label><span class="muted">${i.photos.length} evidencia${i.photos.length === 1 ? "" : "s"}</span></div>${i.photos.length ? `<div class="photo-grid">${i.photos.map((p) => `<div class="photo"><button data-action="photo" data-item="${i.id}" data-id="${p.id}" aria-label="Ampliar evidencia"><img src="${p.data}" alt="${esc(p.description || "Evidencia fotográfica")}"></button><input aria-label="Descripción de evidencia" placeholder="Descripción opcional" value="${esc(p.description)}" data-photo-desc="${p.id}" data-item="${i.id}">${button("remove-photo", icon("trash-2"), "photo-delete", `data-id="${p.id}" data-item="${i.id}" aria-label="Eliminar foto"`)}</div>`).join("")}</div>` : ""}${
+      )}</fieldset><label>Observaciones ${i.status === "observed" ? "*" : ""}<textarea rows="3" data-item-field="observation" data-id="${i.id}" placeholder="Describí lo que encontraste en este control…">${esc(i.observation)}</textarea></label><div data-advice="${i.id}">${adviceHTML(i)}</div><div class="control-tools">${button("dictate", `${icon("mic")} Dictar`, "secondary", `data-id="${i.id}"`)}<label class="file-button">${icon("camera")} Adjuntar fotos<input type="file" accept="image/*" multiple data-photo-upload="${i.id}"></label><label class="file-button">${icon("camera")} Usar cámara<input type="file" accept="image/*" capture="environment" data-photo-upload="${i.id}"></label><span class="muted">${i.photos.length} evidencia${i.photos.length === 1 ? "" : "s"}</span></div>${i.photos.length ? `<div class="photo-grid">${i.photos.map((p) => `<div class="photo"><button data-action="photo" data-item="${i.id}" data-id="${p.id}" aria-label="Ampliar evidencia"><img src="${p.data}" alt="${esc(p.description || "Evidencia fotográfica")}"></button><input aria-label="Descripción de evidencia" placeholder="Descripción opcional" value="${esc(p.description)}" data-photo-desc="${p.id}" data-item="${i.id}">${button("remove-photo", icon("trash-2"), "photo-delete", `data-id="${p.id}" data-item="${i.id}" aria-label="Eliminar foto"`)}</div>`).join("")}</div>` : ""}<section class="video-controls"><h3>Evidencias en video</h3><p class="muted">Máximo ${videoLimits(data).seconds} segundos y ${videoLimits(data).megabytes} MB por video. Se conserva el archivo original; los videos ocupan espacio local y aumentan el tamaño del respaldo.</p><div class="control-tools"><label class="file-button">Adjuntar video<input type="file" accept="video/*" data-video-upload="${i.id}"></label><label class="file-button">Grabar video<input type="file" accept="video/*" capture="environment" data-video-upload="${i.id}"></label></div>${videoEvidenceHTML(a, i, { editable: true })}</section>${
       i.status === "observed"
-        ? `<div class="followup"><div class="form-grid"><label>Seguimiento de la incidencia<select data-item-field="relation" data-id="${i.id}">${Object.entries(
-            RELATIONS,
+        ? `<div class="followup"><div class="form-grid"><label>Seguimiento de la incidencia<select data-item-field="followup" data-id="${i.id}"><option value="">Sin seguimiento registrado</option>${Object.entries(
+            FOLLOWUPS,
           )
-            .map(([k, v]) => option(k, v, i.relation))
+            .map(([k, v]) => option(k, v, i.followup))
             .join(
               "",
             )}</select></label><label>Resolución<select data-item-field="resolution" data-id="${i.id}">${option("pending", "Pendiente", i.resolution)}${option("solved", "Solucionada", i.resolution)}</select></label>${antecedentSelector(i, prev)}<label class="full">Reclamo o acción realizada<textarea rows="2" data-item-field="claim" data-id="${i.id}">${esc(i.claim)}</textarea></label></div></div>`
@@ -436,7 +461,7 @@ async function boot() {
     return `<div class="table-scroll"><table><thead><tr><th>Fecha / horario</th><th>Sucursal / auditor</th><th>Sectores y observaciones</th><th>Irregularidades</th><th>Evidencias</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${rows
       .map(
         (a) =>
-          `<tr><td><strong>${fmt(a.date)}</strong><small class="audit-reference">${auditReference(a)}</small><small>${esc(a.startTime)}${a.endTime ? " – " + esc(a.endTime) : ""}</small></td><td><strong>${esc(a.branch.name)}</strong><small>${esc(a.auditor)}</small></td><td class="observations-cell">${[
+          `<tr><td><strong>${fmt(a.date)}</strong><small>${esc(a.startTime)}${a.endTime ? " – " + esc(a.endTime) : ""}</small></td><td><strong>${esc(a.branch.name)}</strong><small>${esc(a.auditor)}</small></td><td class="observations-cell">${[
             ...new Set(a.items.map((i) => i.sectorName)),
           ]
             .map(
@@ -463,7 +488,13 @@ async function boot() {
       .map(([key, name]) => option(key, name, filters.controlStatus))
       .join(
         "",
-      )}</select></label><label>Estado de resolución<select name="resolution"><option value="">Todos</option>${option("pending", "Pendiente de resolución", filters.resolution)}${option("solved", "Solucionado", filters.resolution)}</select></label><label>Desde<input type="date" name="from" value="${esc(filters.from)}"></label><label>Hasta<input type="date" name="to" value="${esc(filters.to)}"></label><label>Auditor<input name="auditor" placeholder="Nombre del auditor" value="${esc(filters.auditor)}"></label><label>Buscar en observaciones<input name="search" placeholder="Palabra o frase…" value="${esc(filters.search)}"></label></div><div class="filter-bottom"><label class="checkbox"><input type="checkbox" name="pending" ${filters.pending ? "checked" : ""}> Observaciones pendientes</label><label class="checkbox"><input type="checkbox" name="recurrence" ${filters.recurrence ? "checked" : ""}> Incidencias reincidentes</label><button type="submit" class="secondary">Aplicar filtros</button></div></form></section><section class="card results"><div class="section-head"><div><h2>${rows.length} auditoría${rows.length === 1 ? "" : "s"}</h2><p>${Object.values(filters).some(Boolean) ? "Resultados de los filtros aplicados" : "Historial completo de este dispositivo"}</p></div><span class="muted">${rows.reduce((n, a) => n + a.items.length, 0)} controles coincidentes</span></div>${rows.length ? auditTable(rows) : empty("No hay resultados", "Probá con otros filtros o completá tu primera auditoría.")}</section>${page === "reports" ? '<p class="muted">Generá un informe completo para Dirección o un extracto por sector. Excel incluye la hoja Cronograma, observaciones del encargado, firma y evidencias fotográficas. La vista previa se puede imprimir o guardar como PDF.</p>' : ""}`;
+      )}</select></label><label>Seguimiento de la incidencia<select name="followup"><option value="">Todos</option>${Object.entries(
+      FOLLOWUPS,
+    )
+      .map(([key, name]) => option(key, name, filters.followup))
+      .join(
+        "",
+      )}</select></label><label>Estado de resolución<select name="resolution"><option value="">Todos</option>${option("pending", "Pendiente de resolución", filters.resolution)}${option("solved", "Solucionado", filters.resolution)}</select></label><label>Desde<input type="date" name="from" value="${esc(filters.from)}"></label><label>Hasta<input type="date" name="to" value="${esc(filters.to)}"></label><label>Auditor<input name="auditor" placeholder="Nombre del auditor" value="${esc(filters.auditor)}"></label><label>Buscar en observaciones<input name="search" placeholder="Palabra o frase…" value="${esc(filters.search)}"></label></div>${reportSettings()}<div class="filter-bottom"><label class="checkbox"><input type="checkbox" name="pending" ${filters.pending ? "checked" : ""}> Observaciones pendientes</label><label class="checkbox"><input type="checkbox" name="recurrence" ${filters.recurrence ? "checked" : ""}> Incidencias reincidentes</label><button type="submit" class="secondary">Aplicar filtros</button></div></form></section><section class="card results"><div class="section-head"><div><h2>${rows.length} auditoría${rows.length === 1 ? "" : "s"}</h2><p>${Object.values(filters).some(Boolean) ? "Resultados de los filtros aplicados" : "Historial completo de este dispositivo"}</p></div><span class="muted">${rows.reduce((n, a) => n + a.items.length, 0)} controles coincidentes</span></div>${rows.length ? auditTable(rows) : empty("No hay resultados", "Probá con otros filtros o completá tu primera auditoría.")}</section>${page === "reports" ? '<p class="muted">Los informes usan los filtros de esta pantalla y solo incluyen controles con intervención. Excel reúne todos los datos y las imágenes en una única hoja Controles. La vista previa se puede imprimir o guardar como PDF.</p>' : ""}`;
   }
   function sectorOptions(selected) {
     const map = new Map(data.sectors.map((s) => [s.id, s.name]));
@@ -523,7 +554,8 @@ async function boot() {
     }</section>`;
   }
   function backup() {
-    return `${heading("PROTECCIÓN DE DATOS", "Copias de seguridad", "Exportá y restaurá la información de este dispositivo.")}<div class="notice">${icon("circle-alert")}<div><strong>El almacenamiento local no es una copia de seguridad.</strong><p>Si borrás los datos del navegador o perdés el dispositivo, podés perder tus auditorías. Guardá respaldos fuera de este equipo.</p></div></div><div class="backup-grid"><section class="card padded">${icon("download")}<h2>Exportar respaldo completo</h2><p>Incluye sucursales, versiones de checklist, auditorías, borradores y fotografías.</p><p><b>${data.audits.length}</b> auditorías · <b>${data.branches.length}</b> sucursales</p>${button("backup-export", "Descargar respaldo JSON", "primary")}</section><section class="card padded">${icon("database-backup")}<h2>Restaurar respaldo</h2><p>Se valida el formato antes de importar. Verás los registros nuevos y los conflictos antes de confirmar.</p><label class="file-button secondary">Elegir archivo JSON<input type="file" id="backup-file" accept="application/json,.json"></label></section></div><section class="card padded"><h2>Instalación y conexión</h2><p>Instalá CAPO DEMO desde el menú de Chrome en Windows o Android. No requiere Node.js. Esperá la primera carga completa con internet para trabajar offline. Los datos pertenecen a este navegador y dispositivo.</p><p>${navigator.onLine ? "El navegador informa red disponible; el acceso a internet no está verificado." : "El navegador no detecta red."} Los datos se guardan en IndexedDB.</p><p>Sincronización remota: no configurada. No se envían datos a un servidor ni se marca información como sincronizada.</p><p>Registros locales sin respaldo remoto: ${data.audits.length}. La sincronización entre dispositivos y autenticación pertenecen a la segunda etapa.</p>${button("install", "Instalar aplicación", "secondary")} ${button("update", "Buscar actualización", "text-button")} ${button("persistent", "Solicitar almacenamiento persistente", "text-button")}<p id="storage-status" class="muted"></p></section>`;
+    const limits = videoLimits(data);
+    return `${heading("PROTECCIÓN DE DATOS", "Copias de seguridad", "Exportá y restaurá la información de este dispositivo.")}<div class="notice">${icon("circle-alert")}<div><strong>El almacenamiento local no es una copia de seguridad.</strong><p>Si borrás los datos del navegador o perdés el dispositivo, podés perder tus auditorías. Guardá respaldos fuera de este equipo.</p></div></div><div class="backup-grid"><section class="card padded">${icon("download")}<h2>Exportar respaldo completo</h2><p>Incluye sucursales, versiones de checklist, auditorías, borradores, fotografías y videos originales.</p><p><b>${data.audits.length}</b> auditorías · <b>${data.branches.length}</b> sucursales</p>${button("backup-export", "Descargar respaldo JSON", "primary")}</section><section class="card padded">${icon("database-backup")}<h2>Restaurar respaldo</h2><p>Se valida el formato antes de importar. Verás los registros nuevos y los conflictos antes de confirmar.</p><label class="file-button secondary">Elegir archivo JSON<input type="file" id="backup-file" accept="application/json,.json"></label></section></div><section class="card padded"><h2>Límites de video</h2><form id="video-limits-form"><div class="form-grid"><label>Duración máxima (segundos)<input name="seconds" type="number" min="1" max="300" step="1" value="${limits.seconds}" required></label><label>Tamaño máximo (MB)<input name="megabytes" type="number" min="1" max="100" step="1" value="${limits.megabytes}" required></label></div><p>Valores iniciales: 30 segundos y 20 MB. Se aplican a videos nuevos; los existentes se conservan. Los videos grandes aumentan el uso de almacenamiento y memoria. La reproducción depende de los formatos admitidos por el dispositivo.</p><button class="secondary" type="submit">Guardar límites de video</button></form></section><section class="card padded"><h2>Instalación y conexión</h2><p>Instalá CAPO DEMO desde el menú de Chrome en Windows o Android. No requiere Node.js. Esperá la primera carga completa con internet para trabajar offline. Los datos pertenecen a este navegador y dispositivo.</p><p>${navigator.onLine ? "El navegador informa red disponible; el acceso a internet no está verificado." : "El navegador no detecta red."} Los datos se guardan en IndexedDB.</p><p>Sincronización remota: no configurada. No se envían datos a un servidor ni se marca información como sincronizada.</p><p>Registros locales sin respaldo remoto: ${data.audits.length}. La sincronización entre dispositivos y autenticación pertenecen a la segunda etapa.</p>${button("install", "Instalar aplicación", "secondary")} ${button("update", "Buscar actualización", "text-button")} ${button("persistent", "Solicitar almacenamiento persistente", "text-button")}<p id="storage-status" class="muted"></p></section>`;
   }
   function modal(title, content, wide = false) {
     const d = $("#modal");
@@ -557,7 +589,7 @@ async function boot() {
   function openSignature() {
     modal(
       "Firma del encargado",
-      `<label>Nombre y apellido del encargado *<input id="signature-name" maxlength="160" value="${esc(audit().managerSignature?.name || audit().responsible)}" autocomplete="name"></label><p>Dibujá con el dedo, un lápiz táctil o el mouse. Revisá el trazo antes de confirmar.</p><canvas id="signature-pad" width="1000" height="320" aria-label="Área para dibujar la firma"></canvas><div class="form-footer">${button("clear-signature", "Limpiar trazo", "secondary")}${button("close-modal", "Cancelar", "secondary")}${button("confirm-signature", "Confirmar firma", "primary")}</div>`,
+      `<label>Nombre y apellido del encargado *<input id="signature-name" maxlength="160" value="${esc(audit().managerSignature?.name || audit().responsible)}" autocomplete="name"></label><p>Dibujá con el dedo, un lápiz táctil o el mouse. Revisá el trazo antes de confirmar. Firma electrónica manuscrita, opcional; no es una firma digital certificada.</p><canvas id="signature-pad" width="1000" height="320" aria-label="Área para dibujar la firma"></canvas><div class="form-footer">${button("clear-signature", "Limpiar trazo", "secondary")}${button("close-modal", "Cancelar", "secondary")}${button("confirm-signature", "Confirmar firma", "primary")}</div>`,
     );
     pad = signaturePad($("#signature-pad"));
   }
@@ -577,45 +609,99 @@ async function boot() {
     );
   }
 
-  function reportOptions(id) {
-    modal(
-      "Elegir informe",
-      `<form id="report-options" data-audit="${id || ""}"><label>Tipo de informe<select name="audience"><option value="direction">Dirección · informe completo</option><option value="sector">Informe específico por sector</option></select></label><label>Alcance de controles<select name="scope">${Object.entries(
+  function reportSettings() {
+    return `<fieldset class="report-settings"><legend>Presentación del informe</legend><div class="filter-grid">
+      <label>Tipo de informe<select name="reportAudience">${option("direction", "Dirección · controles con intervención", reportPrefs.audience)}${option("sector", "Informe específico por sector", reportPrefs.audience)}</select></label>
+      <label>Alcance de controles<select name="reportScope">${Object.entries(
         REPORT_SCOPES,
       )
-        .map(([key, name]) => option(key, name, "all"))
-        .join(
-          "",
-        )}</select></label><label>Sector del informe<select name="sectorId"><option value="">Seleccioná un sector</option>${sectorOptions(filters.sector)}</select></label><label class="checkbox"><input type="checkbox" name="includeDrafts"> Incluir auditorías en curso como informes provisionales</label><label class="checkbox"><input type="checkbox" name="includeVisitNotes"> Incluir observaciones generales y del encargado en el extracto por sector</label><p class="muted">Por defecto se incluyen visitas finalizadas. Los filtros seleccionan las visitas; el alcance determina los controles del informe. El alcance «Controles coincidentes» respeta todos los filtros. La firma corresponde a la visita completa.</p><div class="form-footer">${button("close-modal", "Cancelar", "secondary")}<button class="primary" type="submit">Generar informe</button></div></form>`,
-    );
+        .map(([key, name]) => option(key, name, reportPrefs.scope))
+        .join("")}</select></label>
+      </div><label class="checkbox"><input type="checkbox" name="includeDrafts" ${reportPrefs.includeDrafts ? "checked" : ""}> Incluir auditorías en curso como informes provisionales</label>
+      <label class="checkbox"><input type="checkbox" name="includeVisitNotes" ${reportPrefs.includeVisitNotes ? "checked" : ""}> Incluir observaciones generales y del encargado en el extracto por sector</label>
+      <p class="muted">Para un informe por sector, elegí el Sector en los filtros. Todos los formatos respetan estos filtros. Solo se muestran controles observados o con información adicional. La firma corresponde a la visita completa.</p></fieldset>`;
   }
-
+  function readReportFilters() {
+    const form = $("#filters");
+    if (!form) return;
+    const f = new FormData(form);
+    const next = Object.fromEntries(
+      [
+        "branch",
+        "sector",
+        "control",
+        "status",
+        "controlStatus",
+        "followup",
+        "resolution",
+        "from",
+        "to",
+        "auditor",
+        "search",
+      ].map((k) => [k, f.get(k) || ""]),
+    );
+    if (next.from && next.to && next.from > next.to)
+      throw Error("La fecha desde debe ser anterior a la fecha hasta.");
+    next.pending = f.has("pending");
+    next.recurrence = f.has("recurrence");
+    filters = next;
+    reportPrefs = {
+      audience: f.get("reportAudience") || "direction",
+      scope: f.get("reportScope") || "all",
+      sectorId: next.sector,
+      includeDrafts: f.has("includeDrafts"),
+      includeVisitNotes: f.has("includeVisitNotes"),
+    };
+  }
+  function selectedReports(id, includeDrafts = false) {
+    return selectReport(data, filters, {
+      ...reportPrefs,
+      auditId: id || undefined,
+      includeDrafts: includeDrafts || reportPrefs.includeDrafts,
+      sectorId: reportPrefs.sectorId || filters.sector,
+    });
+  }
+  function reportOptions(id) {
+    readReportFilters();
+    showReport(selectedReports(id));
+  }
   function showReport(reports) {
     lastReport = reports;
     modal(
       "Vista previa del informe",
-      `${reportHTML(reports)}<div class="form-footer">${button("report-export", "Descargar informe Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("print", "Imprimir / guardar PDF", "secondary")}</div>`,
+      `${reportHTML(reports)}<div class="form-footer">${button("report-export", "Descargar informe Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("print", "Imprimir / guardar PDF", "secondary")}${selectedVideos(lastReport || []).length ? button("report-videos", "Descargar videos del informe", "secondary") : ""}<label class="file-button secondary">Compartir PDF y videos<input type="file" accept="application/pdf" data-share-pdf></label></div>`,
       true,
     );
   }
   function detail(a) {
     detailAuditId = a.id;
+    const reports = selectedReports(a.id, true);
+    lastReport = reports;
+    const items = reports[0]?.items || [];
     modal(
       `Auditoría · ${esc(a.branch.name)}`,
-      `${historicWarningHTML(a)}<p class="audit-reference">${auditReference(a)}</p><div class="detail-meta"><p><b>${fmt(a.date)}</b> · ${esc(a.startTime)} – ${esc(a.endTime || (a.status === "completed" ? "No registrado" : "En curso"))}</p><p>Auditor: ${esc(a.auditor)}<br>Responsable: ${esc(a.responsible || "Sin especificar")}<br>Checklist versión ${a.checklistVersion}</p>${badge(a.status)}<p>${esc(a.general)}</p></div><div class="audit-info">${Object.entries(
-        counts(a),
-      )
-        .map(([k, v]) => `<span>${v} ${STATES[k]}</span>`)
-        .join(
-          "",
-        )}</div>${a.items.map((i) => `<section class="detail-control"><h3>${esc(i.sectorName)} · ${esc(i.name)} ${badge(i.status)}</h3><p>${esc(i.observation) || "Sin observaciones"}</p>${i.status === "observed" ? `<p>${RELATIONS[i.relation]} · ${i.resolution === "solved" ? "Solucionada" : "Pendiente de resolución"}${i.previousId ? ` · Antecedente: ${esc(linkedAntecedentLabel(data, a, i))}` : ""}</p><p>Reclamo: ${esc(i.claim) || "No registrado"}</p>` : ""}<div class="detail-photos">${i.photos.map((p) => `<figure><img src="${p.data}" alt="${esc(p.description || "Evidencia")}"><figcaption>${esc(p.description)}</figcaption></figure>`).join("")}</div>${a.status === "completed" && i.status === "observed" ? button("resolution", i.resolution === "solved" ? "Marcar pendiente" : "Marcar solucionada", "secondary", `data-audit="${a.id}" data-id="${i.id}"`) : ""}</section>`).join("")}${managerHTML(a)}<div class="form-footer">${button("single-export", "Exportar Excel", "primary", `data-id="${a.id}"`)}${button("report-options", "Informe para Dirección o sector", "secondary", `data-id="${a.id}"`)}${button("print", "Imprimir / guardar PDF", "secondary")}</div>`,
+      `${reportHTML(reports)}
+      ${
+        a.status === "completed" && items.some((i) => i.status === "observed")
+          ? `<section class="resolution-actions"><h3>Resolución</h3>${items
+              .filter((i) => i.status === "observed")
+              .map(
+                (i) =>
+                  `<p>${esc(i.name)} ${button("resolution", i.resolution === "solved" ? "Marcar pendiente" : "Marcar solucionada", "secondary", `data-audit="${a.id}" data-id="${i.id}"`)}</p>`,
+              )
+              .join("")}</section>`
+          : ""
+      }
+      <div class="form-footer">${button("report-export", "Exportar Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("print", "Imprimir / guardar PDF", "secondary")}${selectedVideos(lastReport || []).length ? button("report-videos", "Descargar videos del informe", "secondary") : ""}<label class="file-button secondary">Compartir PDF y videos<input type="file" accept="application/pdf" data-share-pdf></label></div>`,
       true,
     );
   }
   function pointHistory(id) {
     const a = audit(),
       item = a.items.find((i) => i.id === id),
-      rows = history(data, a.branchId, id, a.id),
+      rows = history(data, a.branchId, id, a.id).filter((h) =>
+        hasIntervention(h.item),
+      ),
       irregular = rows.filter((h) => h.item.status === "observed");
     historySource = id;
     modal(
@@ -624,7 +710,7 @@ async function boot() {
         rows
           .map(({ audit: h, item: i }) => {
             const valid = antecedentValidation(data, a, item, h.id, i.id);
-            return `<section class="detail-control"><h3>${fmt(h.date)} · ${esc(h.startTime || "Sin horario")} · ${auditReference(h)} ${badge(i.status)}</h3><p>${esc(i.sectorName)} · ${esc(i.name)}</p><p>${esc(i.observation) || "Sin observaciones"}</p><p>Reclamo: ${esc(i.claim) || "No registrado"}</p>${i.status === "observed" ? `<p>Resolución: ${i.resolution === "solved" ? "Solucionada" : "Pendiente"}</p>${i.resolvedAt || i.resolutionUpdatedAt ? `<p>Última resolución: ${esc(new Date(i.resolvedAt || i.resolutionUpdatedAt).toLocaleString("es-AR", { hour12: false }))}</p>` : ""}${(i.resolutionEvents || []).map((e) => `<p class="muted">${esc(new Date(e.at).toLocaleString("es-AR", { hour12: false }))}: ${e.to === "solved" ? "Solucionada" : "Pendiente"}</p>`).join("")}${button("history-resolution", i.resolution === "solved" ? "Marcar pendiente" : "Marcar solucionada", "secondary", `data-audit="${h.id}" data-id="${i.id}"`)}${item.status === "observed" ? (valid.valid ? button("link-history", "Vincular como reincidencia", "secondary", `data-id="${h.id}" data-item="${id}" data-previous-control="${i.id}"`) : `<p class="muted">No se puede vincular: ${esc(valid.reason)}</p>`) : ""}` : ""}<div class="detail-photos">${i.photos.map((p) => `<figure><img src="${p.data}" alt="${esc(p.description || "Evidencia")}"><figcaption>${esc(p.description)}</figcaption></figure>`).join("")}</div></section>`;
+            return `<section class="detail-control"><h3>${fmt(h.date)} · ${esc(h.startTime || "Sin horario")} ${badge(i.status)}</h3><p>${esc(i.sectorName)} · ${esc(i.name)}</p><p>${esc(i.observation) || "Sin observaciones"}</p><p>Reclamo: ${esc(i.claim) || "No registrado"}</p>${i.status === "observed" ? `<p>Resolución: ${i.resolution === "solved" ? "Solucionada" : "Pendiente"}</p>${i.resolvedAt || i.resolutionUpdatedAt ? `<p>Última resolución: ${esc(new Date(i.resolvedAt || i.resolutionUpdatedAt).toLocaleString("es-AR", { hour12: false }))}</p>` : ""}${(i.resolutionEvents || []).map((e) => `<p class="muted">${esc(new Date(e.at).toLocaleString("es-AR", { hour12: false }))}: ${e.to === "solved" ? "Solucionada" : "Pendiente"}</p>`).join("")}${button("history-resolution", i.resolution === "solved" ? "Marcar pendiente" : "Marcar solucionada", "secondary", `data-audit="${h.id}" data-id="${i.id}"`)}${item.status === "observed" ? (valid.valid ? button("link-history", "Vincular como reincidencia", "secondary", `data-id="${h.id}" data-item="${id}" data-previous-control="${i.id}"`) : `<p class="muted">No se puede vincular: ${esc(valid.reason)}</p>`) : ""}` : ""}${videoEvidenceHTML(h, i)}<div class="detail-photos">${i.photos.map((p) => `<figure><img src="${p.data}" alt="${esc(p.description || "Evidencia")}"><figcaption>${esc(p.description)}</figcaption></figure>`).join("")}</div></section>`;
           })
           .join("") ||
         empty(
@@ -739,7 +825,7 @@ async function boot() {
     const annotated = pendingWithEvidence(a);
     modal(
       "Revisar y finalizar",
-      `<p><b>${esc(a.branch.name)}</b> · ${fmt(a.date)} · ${auditReference(a)} · ${esc(a.auditor)}</p><div class="summary-counts">${Object.entries(
+      `<p><b>${esc(a.branch.name)}</b> · ${fmt(a.date)} · ${esc(a.auditor)}</p><div class="summary-counts">${Object.entries(
         c,
       )
         .map(([k, v]) => `<div>${badge(k)}<strong>${v}</strong></div>`)
@@ -755,7 +841,34 @@ async function boot() {
     const action = el.dataset.action,
       id = el.dataset.id;
     try {
+      if (action === "report-videos") {
+        await exportVideos(lastReport || []);
+        toast("Videos originales descargados.");
+        return;
+      }
+      if (action.startsWith("video-")) {
+        const a = data.audits.find((a) => a.id === el.dataset.audit) || audit();
+        const i = a?.items.find((i) => i.id === el.dataset.item),
+          v = i?.videos?.find((v) => v.id === id);
+        if (!v) throw Error("No se encontró el video.");
+        if (action === "video-remove") {
+          if (a.status !== "draft")
+            throw Error("Los videos finalizados se conservan como evidencia.");
+          i.videos = i.videos.filter((v) => v.id !== id);
+          touch();
+          await saveQueue;
+          render();
+        } else {
+          await shareFiles(
+            [new File([videoBlob(v)], v.name, { type: v.type })],
+            action === "video-share",
+          );
+        }
+        return;
+      }
       if (action === "nav") {
+        if (pendingMedia)
+          throw Error("Esperá a que termine de guardarse la evidencia.");
         await saveQueue;
         page = el.dataset.page;
         render();
@@ -818,7 +931,18 @@ async function boot() {
         render();
       } else if (action === "report-options") reportOptions(id);
       else if (action === "report-export" || action === "report-share") {
-        await exportExcel(lastReport, action === "report-share", data);
+        const mode = await exportExcel(
+          lastReport,
+          action === "report-share",
+          data,
+        );
+        toast(
+          mode === "zip"
+            ? "Informe y videos originales descargados en un ZIP."
+            : mode === "shared"
+              ? "Informe compartido con sus evidencias."
+              : "Informe descargado.",
+        );
       } else if (action === "resume") {
         activeId = id;
         activeSector = null;
@@ -997,34 +1121,17 @@ async function boot() {
         filters = {};
         render();
       } else if (action === "export" || action === "share") {
-        const rows = filtered(data, filters);
-        if (filters.sector)
-          rows.forEach((a) => {
-            a.general = "";
-            a.managerFeedback = "";
-            a.visitNotesOmitted = true;
-            a.reportAudience = "sector";
-            a.reportSectorId = filters.sector;
-            a.reportScope = `Sector · ${a.items[0]?.sectorName || ""}`;
-          });
-        if (!rows.length) throw Error("No hay auditorías para exportar.");
-        await exportExcel(rows, action === "share", data);
-        toast("Informe generado.");
-      } else if (action === "single-export")
-        await exportExcel([data.audits.find((a) => a.id === id)], false, data);
-      else if (action === "print") {
-        if (!$(".report-audit", $("#modal")) && detailAuditId) {
-          showReport(
-            selectReport(
-              data,
-              {},
-              { auditId: detailAuditId, includeDrafts: true },
-            ),
-          );
-          await Promise.all(
-            $$("img", $("#modal")).map((img) => img.decode().catch(() => {})),
-          );
-        }
+        readReportFilters();
+        const reports = selectedReports();
+        await exportExcel(reports, action === "share", data);
+        toast("Informe generado con los filtros seleccionados.");
+      } else if (action === "single-export") {
+        await exportExcel(lastReport || selectedReports(id, true), false, data);
+      } else if (action === "print") {
+        await Promise.all(
+          $$("img", $("#modal")).map((img) => img.decode().catch(() => {})),
+        );
+        await document.fonts?.ready;
         toast(
           "En el diálogo del navegador, podés desactivar Encabezados y pies de página en Más configuración.",
         );
@@ -1059,11 +1166,15 @@ async function boot() {
         if (registration) {
           await registration.update();
           if (registration.waiting) showUpdate();
-          else toast("Buscando actualizaciones. Se avisará cuando estén listas.");
+          else
+            toast("Buscando actualizaciones. Se avisará cuando estén listas.");
         } else toast("El modo offline todavía no está disponible.", true);
       } else if (action === "activate-update") {
         await saveQueue;
-        if (saveError || saving) throw Error("No se pudo guardar. Exportá un respaldo antes de actualizar.");
+        if (saveError || saving || pendingMedia)
+          throw Error(
+            "No se pudo guardar. Exportá un respaldo antes de actualizar.",
+          );
         if (registration?.waiting) {
           updateRequested = true;
           registration.waiting.postMessage("ACTIVATE");
@@ -1147,16 +1258,6 @@ async function boot() {
         toast(
           `Checklist importado: ${result.summary.added} nuevos, ${result.summary.updated} actualizados, ${result.summary.skipped} omitidos.`,
         );
-      } else if (form.id === "report-options") {
-        await saveQueue;
-        const reports = selectReport(data, filters, {
-          ...Object.fromEntries(f),
-          includeVisitNotes: f.has("includeVisitNotes"),
-          includeDrafts: f.has("includeDrafts"),
-          auditId: form.dataset.audit || undefined,
-        });
-        closeModal();
-        showReport(reports);
       } else if (form.id === "new-audit") {
         const fields = Object.fromEntries(f);
         fields.auditor = fields.auditor.trim();
@@ -1172,6 +1273,22 @@ async function boot() {
         activeSector = null;
         page = "audit";
         render();
+      } else if (form.id === "video-limits-form") {
+        const seconds = Number(f.get("seconds")),
+          megabytes = Number(f.get("megabytes"));
+        if (
+          !Number.isInteger(seconds) ||
+          seconds < 1 ||
+          seconds > 300 ||
+          !Number.isInteger(megabytes) ||
+          megabytes < 1 ||
+          megabytes > 100
+        )
+          throw Error("Usá entre 1 y 300 segundos y entre 1 y 100 MB.");
+        data.videoLimits = { seconds, megabytes };
+        await save();
+        render();
+        toast("Límites guardados. Los videos existentes se conservan.");
       } else if (form.id === "config-form") {
         const x = Object.fromEntries(f),
           id = form.dataset.id;
@@ -1232,9 +1349,7 @@ async function boot() {
         closeModal();
         render();
       } else if (form.id === "filters") {
-        filters = Object.fromEntries(f);
-        if (filters.from && filters.to && filters.from > filters.to)
-          throw Error("La fecha desde debe ser anterior a la fecha hasta.");
+        readReportFilters();
         render();
       }
     } catch (err) {
@@ -1246,6 +1361,13 @@ async function boot() {
   });
   document.addEventListener("input", (e) => {
     const el = e.target;
+    if (el.dataset.videoDesc) {
+      const i = audit().items.find((i) => i.id === el.dataset.item);
+      i.videos.find((v) => v.id === el.dataset.videoDesc).description =
+        el.value;
+      touch();
+      return;
+    }
     if (el.id === "checklist-search") {
       const position = el.selectionStart,
         scroll = window.scrollY;
@@ -1282,6 +1404,44 @@ async function boot() {
   document.addEventListener("change", async (e) => {
     const el = e.target;
     try {
+      if (el.hasAttribute("data-share-pdf")) {
+        if (el.files[0]) {
+          const mode = await sharePDF(el.files[0], lastReport || []);
+          toast(
+            mode === "zip"
+              ? "PDF y videos descargados en un ZIP."
+              : "PDF preparado con sus videos originales.",
+          );
+        }
+        el.value = "";
+        return;
+      }
+      if (el.dataset.videoUpload) {
+        const a = audit(),
+          i = a.items.find((i) => i.id === el.dataset.videoUpload);
+        el.disabled = true;
+        pendingMedia++;
+        try {
+          if (!el.files[0]) return;
+          toast("Validando el video y el espacio disponible…");
+          const video = await readVideo(el.files[0], videoLimits(data));
+          i.videos ??= [];
+          i.videos.push(video);
+          if (a.managerSignature) delete a.managerSignature;
+          a.updatedAt = now();
+          a.revision++;
+          await save();
+          if (activeId === a.id) render();
+          toast(
+            "Video original guardado. Realizá un respaldo fuera de este dispositivo.",
+          );
+        } finally {
+          pendingMedia--;
+          el.disabled = false;
+          el.value = "";
+        }
+        return;
+      }
       if (el.id === "confirm-pending") {
         const finish = $('[data-action="finish"]', $("#modal"));
         if (finish) finish.disabled = !el.checked;
@@ -1351,10 +1511,14 @@ async function boot() {
         render();
         toast("Evidencias guardadas.");
       } else if (el.id === "backup-file") {
+        if (!el.files[0]) return;
         if (el.files[0].size > 150 * 1024 * 1024)
-          throw Error("El respaldo supera el límite de 150 MB.");
+          toast(
+            "Respaldo grande: la lectura puede tardar y necesita memoria suficiente.",
+          );
         const b = JSON.parse(await el.files[0].text());
         pendingImport = validateBackup(b);
+        await verifyVideoIntegrity(pendingImport);
         let added = 0,
           conflicts = 0;
         for (const k of ["branches", "sectors", "controls", "audits"])
@@ -1369,7 +1533,8 @@ async function boot() {
         );
         el.value = "";
       } else if (el.form?.id === "filters" && el.name === "sector") {
-        filters = { ...Object.fromEntries(new FormData(el.form)), control: "" };
+        readReportFilters();
+        filters.control = "";
         render();
       }
     } catch (err) {
@@ -1398,6 +1563,8 @@ async function boot() {
       `CAPO-antes-de-restaurar-${Date.now()}.json`,
     );
     const merged = structuredClone(data);
+    if (pendingImport.videoLimits && (replace || !merged.videoLimits))
+      merged.videoLimits = structuredClone(pendingImport.videoLimits);
     for (const k of ["branches", "sectors", "controls", "audits"])
       for (const x of pendingImport[k]) {
         const index = merged[k].findIndex((y) => y.id === x.id);
@@ -1446,7 +1613,7 @@ async function boot() {
     installEvent = e;
   });
   window.addEventListener("beforeunload", (e) => {
-    if (saving || saveError) {
+    if (saving || saveError || pendingMedia) {
       e.preventDefault();
       e.returnValue = "";
     }
@@ -1470,35 +1637,61 @@ async function boot() {
   document.getElementById("update-now").onclick = async () => {
     try {
       await saveQueue;
-      if (saveError || saving) throw Error("No se pudo guardar. Exportá un respaldo antes de actualizar.");
+      if (saveError || saving || pendingMedia)
+        throw Error(
+          "No se pudo guardar. Exportá un respaldo antes de actualizar.",
+        );
       if (registration?.waiting) {
         updateRequested = true;
         registration.waiting.postMessage("ACTIVATE");
       }
-    } catch (error) { toast(error.message, true); }
+    } catch (error) {
+      toast(error.message, true);
+    }
   };
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
     try {
       let reloading = false;
       let hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener("controllerchange", async () => {
-        if (!hadController) { hadController = true; return; }
+        if (!hadController) {
+          hadController = true;
+          return;
+        }
         if (reloading) return;
         try {
           await saveQueue;
-          if (saveError || saving) { toast("Guardado pendiente. Exportá un respaldo antes de recargar.", true); return; }
+          if (saveError || saving || pendingMedia) {
+            toast(
+              "Guardado pendiente. Exportá un respaldo antes de recargar.",
+              true,
+            );
+            return;
+          }
           if (updateRequested || navigator.serviceWorker.controller) {
             reloading = true;
             location.reload();
           }
-        } catch { toast("No se pudo guardar. Exportá un respaldo antes de recargar.", true); }
+        } catch {
+          toast(
+            "No se pudo guardar. Exportá un respaldo antes de recargar.",
+            true,
+          );
+        }
       });
-      registration = await navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js", {updateViaCache:"none"});
+      registration = await navigator.serviceWorker.register(
+        import.meta.env.BASE_URL + "sw.js",
+        { updateViaCache: "none" },
+      );
       if (registration.waiting) showUpdate();
       registration.addEventListener("updatefound", () => {
         const worker = registration.installing;
         worker?.addEventListener("statechange", () => {
-          if (worker.state === "installed" && navigator.serviceWorker.controller) showUpdate();
+          if (
+            worker.state === "installed" &&
+            navigator.serviceWorker.controller
+          )
+            showUpdate();
         });
       });
       const check = () => registration.update().catch(() => {});
@@ -1509,10 +1702,14 @@ async function boot() {
       });
       check();
     } catch {
-      toast("No se pudo activar el modo offline. Revisá la conexión y recargá.", true);
+      toast(
+        "No se pudo activar el modo offline. Revisá la conexión y recargá.",
+        true,
+      );
     }
   }
 }
 boot().catch(() => {
-  document.getElementById("app").innerHTML = '<main><h1>No se pudo abrir el almacenamiento local</h1><p>Revisá los permisos y el espacio disponible. No borres los datos si tenés información guardada.</p><button onclick="location.reload()">Reintentar</button></main>';
+  document.getElementById("app").innerHTML =
+    '<main><h1>No se pudo abrir el almacenamiento local</h1><p>Revisá los permisos y el espacio disponible. No borres los datos si tenés información guardada.</p><button onclick="location.reload()">Reintentar</button></main>';
 });
