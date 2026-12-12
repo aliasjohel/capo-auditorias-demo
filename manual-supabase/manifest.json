@@ -1,0 +1,27 @@
+{
+  "package": "capo-v2-manual-v1",
+  "projectRef": "pvbrrjaceohzievqhqjp",
+  "canonical": "supabase/migrations/20261212160552_capo_multiuser.sql",
+  "canonicalSha256": "a8f538e53f2c02ef563a54f44fe4af18ede3ac02c0504560cfe243c5e49b29e0",
+  "files": {
+    "01_esquema.sql": "e6303fd242f6263d307551c2d98a04fcea3f45e9ce55fa32c11a4ae9083f9c23",
+    "02_seguridad_rpc.sql": "44527e20d49a4cbf79c06d1beed698749eeedcfae5c5d291ddb13a2d841b3ce6",
+    "03_politicas_storage.sql": "32d1928f2e9ab2731c71206300fb8c194f559d93e5cba9d36fe414de5cc38bae",
+    "04_permisos_realtime.sql": "ffe9902f7ceee7cbfcbc9cb41e54c5765e6370e4fe2b1f58168a91a7bddd3d8a",
+    "05_primer_administrador.sql": "05b9d8103729bd93681bc2ba61bd8c1ec428a1bb96aa0e10b07fe133b497c8a3",
+    "05_verificar_solo_lectura.sql": "e89b877c6a22da47845812c0fde8845c0f0f05feaf15af08614342c32d3594ce",
+    "01_verificar_solo_lectura.sql": "f2dc0d3de5042c37fc17978fabb6d4ab22971b10557af2d8dddb3fccf9371698",
+    "02_verificar_solo_lectura.sql": "fb6c3908d3708cd89ce5da1e022cb333130eb9c22ffa5dbc23e25932c1c2ca9a",
+    "03_verificar_solo_lectura.sql": "5ba37f0e0a775973dc64c7c73b4fd2aeb8eae400c2501c4f233a5a01ab9ee228",
+    "04_verificar_solo_lectura.sql": "4c86efa532ed1fd24b11c3462b9ddf304896f8b468525e4bf3910e717dc88b22",
+    "recuperacion/90_bloquear_acceso_conservar_datos.sql": "ad9f3909b9aaaff1ead93b7b48babcb021fb2d9496161d69849628de1b3fbba6",
+    "recuperacion/91_reabrir_tras_revision.sql": "403821d6fdee6841f0884e20873cb567298c419c55a470ea0e2a504ff2be1e4c",
+    "edge/capo-admin.ts": "eb6cb60ec816ef87800c4d93568311560b61bfef4ca962bbc9860aca3a04c7ba",
+    "00_preflight_solo_lectura.sql": "bb39720fccea43f05134add3f786d4478b2e0d59cc39b80533935f245d9359d3",
+    "06_verificar_sesion_rls_rollback.sql": "6a859abec8155d029db08703393069c76b7c15875df7d5803864d2ea3c8caef8",
+    "README.md": "078f1ed9a9681afc17c7e70bce825a2b869e7df879d50ca617772307855b4317",
+    "CONFIGURACION.md": "35dcc9c5c921d7baa9f34ace1a2b0a23af73290286e62def0870502ab6f8d283",
+    "PRUEBAS-REALES.md": "abb6827adddfd84d7edee4c4f0d46919279b7b66bfabd19e4748fdb27a313d56",
+    "RESULTADOS-LOCALES.md": "0d8f53dc58572db0a6fd0fa032e2fb5d3d72639e063e893e9a5496a736762b2f"
+  }
+}

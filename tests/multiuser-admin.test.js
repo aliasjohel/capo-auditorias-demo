@@ -15,6 +15,7 @@ function setup({
   active = true,
   userError = null,
   project = url,
+  appUrl = origin + "/capo-v2/",
 } = {}) {
   const calls = [];
   const caller = {
@@ -41,8 +42,8 @@ function setup({
           calls.push({ target, args });
           return {};
         },
-        inviteUserByEmail: async (email) => {
-          calls.push({ email });
+        inviteUserByEmail: async (email, options) => {
+          calls.push({ email, options });
           return { data: { user: { id: "new" } } };
         },
       },
@@ -54,6 +55,7 @@ function setup({
       getEnv: (name) =>
         ({
           CAPO_ALLOWED_ORIGIN: origin,
+          CAPO_APP_URL: appUrl,
           SUPABASE_URL: project,
           SUPABASE_ANON_KEY: "public",
           SUPABASE_SERVICE_ROLE_KEY: "server-only",
@@ -80,6 +82,10 @@ test("función administrativa: origen, proyecto, sesión, rol y permisos propios
     { active: false },
     { userError: { status: 401 } },
     { project: "https://otro.supabase.co" },
+    { appUrl: null },
+    { appUrl: "https://otro.example.test/" },
+    { appUrl: origin + "/capo-v2/?secret=x" },
+    { appUrl: origin + "/capo-v2" },
   ]) {
     const s = setup(options);
     assert.ok((await s.handler(req())).status >= 400);
@@ -116,6 +122,7 @@ test("desactivar revoca RLS antes del bloqueo Auth; invitar valida datos y no ex
   );
   assert.equal(result.status, 200);
   assert.equal(invite.calls[0].email, "sintetico@example.test");
+  assert.equal(invite.calls[0].options.redirectTo, origin + "/capo-v2/");
   assert.equal(invite.calls.at(-1).args.target, "new");
   assert.equal(
     (await setup().handler(req({ ...body, role: "superuser" }))).status,

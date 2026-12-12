@@ -13,12 +13,13 @@ test("Postgres real local: RLS, roles, sucursales, CAS, idempotencia, Storage, r
   const db = new PGlite();
   try {
     await db.exec(`create role anon; create role authenticated; create schema auth; create schema storage;
- create table auth.users(id uuid primary key);create table auth.sessions(id uuid primary key,user_id uuid);
+ create table auth.users(id uuid primary key,deleted_at timestamptz,is_anonymous boolean default false,email_confirmed_at timestamptz default now(),banned_until timestamptz);create table auth.sessions(id uuid primary key,user_id uuid);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',current_setting('request.jwt.claim.sub',true))$$;
  grant usage on schema auth to authenticated;grant execute on all functions in schema auth to authenticated;
  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
  create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,metadata jsonb);alter table storage.objects enable row level security;grant usage on schema storage to authenticated;grant select,insert,update,delete on storage.objects to authenticated;
+ insert into storage.buckets values('capo-evidence','capo-evidence',false,20971520,array['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime','video/3gpp','video/ogg']);
  create publication supabase_realtime;`);
     await db.exec(
       await readFile(
@@ -88,6 +89,17 @@ test("Postgres real local: RLS, roles, sucursales, CAS, idempotencia, Storage, r
       await commit("audit", audit, branch, payload, 0, op),
       first,
     );
+    await assert.rejects(
+      commit(
+        "audit",
+        audit,
+        branch,
+        { ...payload, general: "cambiado" },
+        0,
+        op,
+      ),
+      /otro contenido/,
+    );
     assert.equal(
       (
         await commit(
@@ -148,6 +160,7 @@ test("Postgres real local: RLS, roles, sucursales, CAS, idempotencia, Storage, r
       ),
     );
     await as(direction);
+    await assert.rejects(commit("audit", audit, branch, payload, 0, op));
     assert.equal(
       (await db.query("select public.capo_check_report($1) allowed", [[audit]]))
         .rows[0].allowed,
@@ -181,6 +194,16 @@ test("Postgres real local: RLS, roles, sucursales, CAS, idempotencia, Storage, r
       0,
     );
     await assert.rejects(commit("audit", audit, branch, payload, 2));
+    for (const condition of ["is_anonymous=true", "email_confirmed_at=null", "banned_until=now()+interval '1 day'", "deleted_at=now()"]) {
+      await db.exec("reset role");
+      await db.query(`update auth.users set ${condition} where id=$1`, [auditor]);
+      await as(auditor);
+      assert.equal((await db.query("select * from public.capo_records")).rows.length, 0);
+      assert.equal((await db.query("select * from storage.objects")).rows.length, 0);
+      await assert.rejects(commit("audit", audit, branch, payload, 0, op));
+      await db.exec("reset role");
+      await db.query("update auth.users set is_anonymous=false,email_confirmed_at=now(),banned_until=null,deleted_at=null where id=$1", [auditor]);
+    }
     await as(admin);
     const snapshot = (await db.query("select public.capo_snapshot() value"))
       .rows[0].value;

@@ -21,6 +21,26 @@ export function makeAdminHandler({ getEnv, createClient }) {
       return response(405, { error: "Método no admitido" });
     if (getEnv("SUPABASE_URL") !== PROJECT_URL)
       return response(503, { error: "Identidad del proyecto incorrecta" });
+    let appUrl;
+    try {
+      appUrl = new URL(getEnv("CAPO_APP_URL"));
+      if (
+        appUrl.origin !== allowed ||
+        appUrl.username ||
+        appUrl.password ||
+        appUrl.search ||
+        appUrl.hash ||
+        !appUrl.pathname.endsWith("/") ||
+        !(
+          appUrl.protocol === "https:" ||
+          (appUrl.protocol === "http:" &&
+            ["localhost", "127.0.0.1"].includes(appUrl.hostname))
+        )
+      )
+        throw Error();
+    } catch {
+      return response(503, { error: "URL de retorno de CAPO inválida" });
+    }
     const authorization = req.headers.get("Authorization") || "";
     if (!authorization.startsWith("Bearer "))
       return response(401, { error: "Sesión requerida" });
@@ -69,7 +89,7 @@ export function makeAdminHandler({ getEnv, createClient }) {
           return response(400, { error: "Correo inválido" });
         const { data, error } = await server.auth.admin.inviteUserByEmail(
           body.email,
-          { redirectTo: allowed + "/" },
+          { redirectTo: appUrl.href },
         );
         if (error || !data.user)
           return response(400, {

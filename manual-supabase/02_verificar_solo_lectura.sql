@@ -1,0 +1,4 @@
+-- Esperado: 9 funciones privadas, 5 públicas, anon_execute=false y authenticated_execute=false en todas.
+select step,project_ref,applied_at from capo_private.install_steps order by step;
+select n.nspname as esquema,p.proname,p.prosecdef as security_definer,has_function_privilege('anon',p.oid,'execute') as anon_execute,has_function_privilege('authenticated',p.oid,'execute') as authenticated_execute,coalesce(p.proconfig @> array['search_path=""'],false) as search_path_fijo from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='capo_private' or (n.nspname='public' and p.proname like 'capo\_%' escape '\') order by 1,2;
+select schemaname,tablename,policyname,roles,cmd from pg_policies where schemaname='public' and tablename like 'capo\_%' escape '\' order by tablename,policyname;

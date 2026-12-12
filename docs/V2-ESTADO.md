@@ -16,7 +16,7 @@ Las dos conexiones del plugin disponibles solo devolvieron aventura-de-palabras 
 
 El fallo HTTPS inicial dejó de reproducirse después de que el usuario desactivó temporalmente la protección web de Avast. OAuth abrió la organización correcta, pero el rol Developer no puede aprobar ese flujo y la pantalla ofrece todos los proyectos actuales y futuros. No se autorizó el acceso. Supabase documenta que el registro dinámico no permite grants por proyecto: hace falta preparar un cliente OAuth estático con selección de proyectos. La conexión CAPO ahora tiene `read_only=true`; se verificó que el resto de la configuración local permanece idéntico. El [procedimiento para Alejandro, incluso a distancia](AUTORIZACION-CAPO.md), incluye el retorno manual de la CLI, el bloqueo si solo se ofrece acceso global y las comprobaciones de lectura previas a cualquier escritura. No se creó una aplicación OAuth estática ni se cambiaron roles.
 
-Una vez resuelta la conexión: ejecutar `codex mcp login supabase-capo`, autorizar exclusivamente la organización/proyecto de Alejandro y refrescar la conexión MCP. Verificar mediante operaciones de solo lectura el proyecto, organización y plan, inventario de tablas, migraciones, funciones y políticas existentes. Solo después preparar la aplicación de las migraciones revisadas al proyecto confirmado.
+OAuth continúa pendiente y no se reinició un consentimiento amplio. El usuario autorizó ahora una alternativa manual desde su panel: [paquete SQL y guía](../manual-supabase/README.md), con preflight de solo lectura, fases transaccionales, verificaciones y recuperación. La identidad debe confirmarse en la URL/cabecera del panel antes de cada ejecución. Esta autorización no permite usar conexiones de Aren ni supone que el agente tenga acceso remoto.
 
 ## Implementación local
 
@@ -42,11 +42,11 @@ Los roles y la actividad se leen de tablas protegidas; no se confía en `user_me
 
 ## Configuración pendiente antes de la aceptación
 
-1. Completar OAuth, confirmar organización, región, plan y permisos; inspeccionar el proyecto real antes de cualquier escritura. No crear proyectos ni ramas de Supabase.
-2. Revisar y aplicar la migración al proyecto correcto; ejecutar asesores de seguridad y probar RLS/Storage desde cuentas reales.
+1. Confirmar identidad y permisos con el paso 00 del paquete manual. OAuth puede resolverse por separado; no bloquea la ejecución manual autorizada. No crear proyectos ni ramas de Supabase.
+2. Aplicar las fases 01–05 y consultas de verificación del paquete manual al proyecto confirmado; ejecutar asesores de seguridad y probar RLS/Storage desde cuentas reales. No ejecutar simultáneamente el SQL canónico y el paquete: son rutas alternativas del mismo esquema.
 3. Deshabilitar altas públicas en Supabase Auth, además de no ofrecer registro en la aplicación. Configurar las URL exactas permitidas y plantillas de invitación/recuperación con `token_hash` y `type=invite`/`type=recovery`. No aceptar enlaces arbitrarios. Verificar correo, límites de envío, expiración y recuperación real.
 4. Para la primera cuenta: confirmar el correo de Alejandro, invitarla con Auth Admin desde un entorno confiable y añadir **solo su UUID verificado** a `capo_members` como administrador. No adivinar cuentas ni usar un correo por defecto. Después, la gestión de colaboradores se hace desde CAPO. No se ejecutó este bootstrap.
-5. Desplegar `capo-admin` con `CAPO_ALLOWED_ORIGIN` igual al origen de la candidata. Su `SUPABASE_URL` debe coincidir con CAPO. Mantener la clave administrativa como secreto de Supabase; poner únicamente la clave publicable en `VITE_CAPO_PUBLISHABLE_KEY` del cliente.
+5. Desplegar `capo-admin` con `CAPO_ALLOWED_ORIGIN` igual al origen de la candidata y `CAPO_APP_URL` con su ruta completa y barra final. Su `SUPABASE_URL` debe coincidir con CAPO. Mantener la clave administrativa exclusivamente en el entorno servidor; poner únicamente la clave publicable en `VITE_CAPO_PUBLISHABLE_KEY` del cliente. El bundle manual está generado desde el handler probado.
 6. Publicar una candidata en ubicación de aceptación separada, revisar su manifiesto/alcance antes de instalar y probar dos dispositivos físicos/cuentas distintas. No reemplazar la DEMO ni cambiar su identidad hasta la aceptación y autorización de producción.
 
 ## Copias independientes y plan gratuito
@@ -63,7 +63,7 @@ Las pruebas nuevas se ejecutan con Postgres embebido, IndexedDB simulado y prove
 
 Pendientes que impiden dar por terminada la candidata:
 
-- OAuth e identidad/permisos reales, Auth/correo efectivos, configuración de altas públicas, despliegue/asesores y pruebas remotas de Storage/Realtime.
+- Identidad/permisos reales por panel manual, Auth/correo efectivos, configuración de altas públicas, despliegue/asesores y pruebas remotas de Storage/Realtime. OAuth sigue pendiente de forma independiente.
 - Pruebas de aceptación con dos dispositivos físicos y sesiones diferentes; recuperación de contraseña real, baja efectiva de cuentas y archivos de tamaño representativo.
 - Probar los permisos de consulta, auditoría y emisión de informes con cuentas reales. Las banderas son independientes por sucursal; la aplicación filtra la emisión y la comprueba con una función de servidor cuando hay red. Quien puede leer datos puede conservarlos fuera de CAPO; no se promete impedir copias externas de datos ya consultados.
 - La candidata limita el tamaño remoto configurable a 1–20 MB por evidencia, con máximo inicial de 30 s y duración configurable de 1–300 s. El servidor valida tamaño y duración declarados y la existencia del objeto privado. Se conserva el límite heredado de la DEMO por separado; un original local superior al techo remoto no se elimina y exige una decisión explícita antes de migrarlo. Falta verificar codecs, duración real y carga en Android físico.
@@ -90,3 +90,9 @@ La comprobación más reciente de `supabase-capo` informa `not_logged_in`. El en
 La posible transferencia del mismo proyecto a la organización de la empresa está contemplada en [TRANSFERENCIA-CAPO.md](TRANSFERENCIA-CAPO.md). Se centralizó su identidad pública sin depender de la organización; los nombres de las bases locales y la clave de sesión permanecen iguales. Las pruebas sintéticas verifican continuidad de la cola, rechazo de otra URL y preservación de permisos actuales. No se ejecutó ninguna transferencia.
 
 Respaldo previo de esta etapa: `E:\Proyectos\capo-auditorias-demo-respaldo-transferencia-20261212-141725`.
+
+## Alternativa manual preparada
+
+Respaldo previo: `E:\Proyectos\capo-auditorias-demo-respaldo-manual-20261212-154148`. Se preparó [manual-supabase/README.md](../manual-supabase/README.md): instalación transaccional 01–05 con verificaciones por fase, preflight 00, comprobación de sesión RLS de solo lectura 06, bloqueo/reapertura sin eliminación, configuración Auth/Storage/Realtime/Edge y acta de aceptación pendiente. Solo se distribuye contenido técnico sin secretos ni datos reales. El bucket se crea por Dashboard/API, no escribiendo metadatos de Storage por SQL.
+
+Se reforzaron recibos idempotentes para comprobar contenido y permisos actuales, y la validación de cuenta Auth confirmada/no bloqueada/no anónima/no eliminada en cada operación. Las invitaciones conservan la subruta completa configurada mediante CAPO_APP_URL. Verificación final: **66/66** pruebas unitarias/SQL, **34/34** regresión de navegador, **2/2** acceso v2 simulado y build v2 correcto. [Resultados y límites](../manual-supabase/RESULTADOS-LOCALES.md). No hay migraciones remotas ejecutadas ni nueva publicación.

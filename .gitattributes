@@ -1,0 +1,5 @@
+# Los hashes del paquete manual deben ser iguales en Windows y otros sistemas.
+manual-supabase/** text eol=lf
+scripts/prepare-manual.mjs text eol=lf
+supabase/migrations/20261212160552_capo_multiuser.sql text eol=lf
+supabase/functions/capo-admin/handler.js text eol=lf

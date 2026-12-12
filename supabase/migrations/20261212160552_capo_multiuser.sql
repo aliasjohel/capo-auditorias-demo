@@ -1,4 +1,7 @@
--- CAPO only. DRAFT: not applied to any hosted project. No users or demo seeds.
+-- CAPO pvbrrjaceohzievqhqjp only. Not applied to a hosted project by this agent.
+-- For SQL Editor use the ordered, transactional scripts in manual-supabase/.
+-- First create capo-evidence through the Storage Dashboard/API, never INSERT it.
+-- SECTION 01: schema
 create schema if not exists capo_private;
 revoke all on schema capo_private from public, anon;
 grant usage on schema capo_private to authenticated;
@@ -37,6 +40,7 @@ create table public.capo_operations (
  kind text not null,
  record_id uuid not null,
  revision bigint not null,
+ request_hash text not null,
  result jsonb not null,
  created_at timestamptz not null default now()
 );
@@ -56,11 +60,14 @@ alter table public.capo_activity enable row level security;
 revoke all on public.capo_members,public.capo_branch_access,public.capo_records,public.capo_operations,public.capo_activity from public,anon,authenticated;
 grant select on public.capo_members,public.capo_branch_access,public.capo_records,public.capo_activity to authenticated;
 
+-- SECTION 02: security_rpc
+
 create function capo_private.active_member() returns boolean
 language sql stable security definer set search_path='' as $$
- select (select auth.uid()) is not null and exists(
+ select (select auth.uid()) is not null and coalesce(((select auth.jwt())->>'is_anonymous')::boolean,false)=false and exists(
   select 1 from public.capo_members m where m.user_id=(select auth.uid()) and m.active
- ) and exists(select 1 from auth.sessions s where s.id::text=(select auth.jwt()->>'session_id') and s.user_id=(select auth.uid()));
+ ) and exists(select 1 from auth.users u where u.id=(select auth.uid()) and u.deleted_at is null and not coalesce(u.is_anonymous,false) and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<now()))
+ and exists(select 1 from auth.sessions s where s.id::text=(select auth.jwt()->>'session_id') and s.user_id=(select auth.uid()));
 $$;
 create function capo_private.is_admin() returns boolean
 language sql stable security definer set search_path='' as $$
@@ -93,16 +100,21 @@ create policy capo_activity_read on public.capo_activity for select to authentic
 -- The private definer is necessary to keep all direct table writes revoked.
 create function capo_private.commit_record(op uuid,k text,i uuid,b uuid,p jsonb,expected bigint,tombstone boolean)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare current public.capo_records; receipt public.capo_operations; result jsonb; who uuid=(select auth.uid()); admin boolean; f jsonb; v jsonb; limits jsonb;
+declare current public.capo_records; receipt public.capo_operations; result jsonb; who uuid=(select auth.uid()); admin boolean; f jsonb; v jsonb; limits jsonb; fingerprint text;
 begin
  if not capo_private.active_member() then raise exception 'Cuenta no autorizada' using errcode='42501'; end if;
  admin=capo_private.is_admin();
+ if op is null or k is null or i is null or p is null or expected is null or tombstone is null then raise exception 'Solicitud incompleta' using errcode='22023'; end if;
+ fingerprint=encode(sha256(convert_to(jsonb_build_object('kind',k,'id',i,'branch',b,'payload',p,'expected',expected,'deleted',tombstone)::text,'UTF8')),'hex');
  -- Serialize retries of the same operation and competing insert/update requests.
  perform pg_advisory_xact_lock(hashtextextended(op::text,0));
  select * into receipt from public.capo_operations where operation_id=op;
  if found then
   if receipt.actor<>who or receipt.kind<>k or receipt.record_id<>i then raise exception 'Operación inválida' using errcode='42501'; end if;
-  if not capo_private.can_read(k,i,(receipt.result->'record'->>'branch_id')::uuid,receipt.result->'record'->'payload') then raise exception 'Acceso revocado' using errcode='42501'; end if;
+  select * into current from public.capo_records where kind=k and id=i;
+  if not found or not capo_private.can_read(k,i,current.branch_id,current.payload) then raise exception 'Acceso revocado' using errcode='42501'; end if;
+  if not admin and (k<>'audit' or not capo_private.branch_allowed(current.branch_id,true) or current.created_by<>who) then raise exception 'Permiso de edición revocado' using errcode='42501'; end if;
+  if receipt.request_hash<>fingerprint then raise exception 'La operación ya existe con otro contenido' using errcode='22023'; end if;
   return receipt.result;
  end if;
  if k not in ('branch','sector','control','audit','config') or expected<0 or jsonb_typeof(p)<>'object' then raise exception 'Registro inválido'; end if;
@@ -144,7 +156,7 @@ begin
  on conflict(kind,id) do update set payload=excluded.payload,revision=excluded.revision,deleted=excluded.deleted,updated_by=who,updated_at=now()
  returning * into current;
  result=jsonb_build_object('conflict',false,'record',to_jsonb(current));
- insert into public.capo_operations values(op,who,k,i,current.revision,result,now());
+ insert into public.capo_operations(operation_id,actor,kind,record_id,revision,request_hash,result,created_at) values(op,who,k,i,current.revision,fingerprint,result,now());
  insert into public.capo_activity(actor,action,record_id,detail) values(who,case when tombstone then 'archive' else 'save' end,i,jsonb_build_object('kind',k,'revision',current.revision,'operation',op));
  return result;
 end;$$;
@@ -170,9 +182,15 @@ end;$$;
 create function public.capo_set_member(target uuid,display text,member_role text,enabled boolean,branches jsonb)
 returns void language sql security invoker set search_path='' as $$ select capo_private.set_member(target,display,member_role,enabled,branches); $$;
 
--- Storage: immutable originals, no public bucket and no client deletes/upserts.
-insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values('capo-evidence','capo-evidence',false,20971520,array['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime','video/3gpp','video/ogg']);
+-- SECTION 03: storage
+-- Create the bucket via Dashboard/API before running this section. SQL is used
+-- only for checking its settings and creating access policies.
+do $capo_bucket$
+begin
+ if not exists(select 1 from storage.buckets where id='capo-evidence' and public=false and file_size_limit=20971520
+ and allowed_mime_types @> array['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime','video/3gpp','video/ogg']::text[]
+ and cardinality(allowed_mime_types)=8) then raise exception 'Crear/verificar capo-evidence privado: 20971520 bytes y los ocho MIME indicados en la guía, desde Storage/API'; end if;
+end;$capo_bucket$;
 create function capo_private.evidence_access(path text,writing boolean) returns boolean
 language plpgsql stable security definer set search_path='' as $$
 declare audit_id uuid; branch uuid; author uuid;
@@ -189,6 +207,7 @@ create policy capo_evidence_read on storage.objects for select to authenticated
 create policy capo_evidence_insert on storage.objects for insert to authenticated
  with check(bucket_id='capo-evidence' and capo_private.evidence_access(name,true));
 
+-- SECTION 04: grants_realtime
 -- Default EXECUTE belongs to PUBLIC in Postgres; revoke it explicitly.
 revoke all on all functions in schema capo_private from public,anon,authenticated;
 grant execute on function capo_private.active_member(),capo_private.is_admin(),capo_private.branch_allowed(uuid,boolean),capo_private.can_read(text,uuid,uuid,jsonb),capo_private.evidence_access(text,boolean) to authenticated;
@@ -197,7 +216,12 @@ revoke all on function public.capo_commit(uuid,text,uuid,uuid,jsonb,bigint,boole
 grant execute on function public.capo_commit(uuid,text,uuid,uuid,jsonb,bigint,boolean),public.capo_set_member(uuid,text,text,boolean,jsonb) to authenticated;
 
 -- Read-only Realtime uses the same RLS policies. Full pull repairs missed events.
-alter publication supabase_realtime add table public.capo_records;
+do $capo_publication$ begin
+ if not exists(select 1 from pg_publication where pubname='supabase_realtime') then raise exception 'No existe supabase_realtime: revisar el proyecto'; end if;
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='capo_records') then alter publication supabase_realtime add table public.capo_records; end if;
+end;$capo_publication$;
+
+-- SECTION 02B: support_rpc
 
 create function capo_private.snapshot() returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
