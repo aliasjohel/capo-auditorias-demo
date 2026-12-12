@@ -15,7 +15,7 @@ const RED = "#b51d30",
   MUTED = "#606979";
 const paragraph = (text, extra = {}) => ({
   text: String(text ?? ""),
-  margin: [0, 0, 0, 4],
+  margin: [0, 0, 0, 3],
   ...extra,
 });
 const dateTime = (value) =>
@@ -217,7 +217,7 @@ export async function pdfDefinition(audits, { logoData } = {}) {
               stack: [
                 {
                   image: await addImage(photo.data),
-                  fit: [244, 150],
+                  fit: [244, 135],
                   alignment: "left",
                   margin: [0, 3, 0, 4],
                 },
@@ -271,7 +271,7 @@ export async function pdfDefinition(audits, { logoData } = {}) {
     if (a.managerSignature) {
       sig.push({
         image: await addImage(a.managerSignature.data),
-        fit: [200, 65],
+        fit: [200, 55],
         margin: [0, 2, 0, 4],
       });
       sig.push(
@@ -293,8 +293,7 @@ export async function pdfDefinition(audits, { logoData } = {}) {
           { margin: [0, 14, 0, 6] },
         ),
       );
-    content.push({ stack: sig, unbreakable: true, margin: [0, 8, 0, 4] });
-    content.push({
+    sig.push({
       stack: [
         paragraph("Firma del auditor: __________________________"),
         paragraph(`Aclaración: ${a.auditor}`),
@@ -302,6 +301,7 @@ export async function pdfDefinition(audits, { logoData } = {}) {
       unbreakable: true,
       margin: [0, 6, 0, 0],
     });
+    content.push({ stack: sig, unbreakable: true, margin: [0, 6, 0, 4] });
   }
   return {
     pageSize: "A4",

@@ -5,6 +5,7 @@ import { migrateOfficialChecklist } from "../../src/checklist.js";
 const png =
   "data:image/png;base64," +
   (await readFile("public/icon-192.png")).toString("base64");
+const clip = await readFile("tests/fixtures/demo-video.webm");
 function fixture({ long = false } = {}) {
   const d = migrateOfficialChecklist(initialData()).data;
   d.controls = d.controls.slice(0, 2);
@@ -26,6 +27,18 @@ function fixture({ long = false } = {}) {
     : "DEMO · Observación con ñ, á y € 125.";
   a.items[0].followup = "informed";
   a.items[0].claim = "DEMO · Se informó al responsable";
+  a.items[0].videos = [
+    {
+      id: uid(),
+      name: "demo-video.webm",
+      type: "video/webm",
+      size: clip.length,
+      duration: 2,
+      data: "data:video/webm;base64," + clip.toString("base64"),
+      description: "DEMO · Video del control",
+      createdAt: new Date().toISOString(),
+    },
+  ];
   a.items[0].photos = [
     { id: uid(), data: png, description: "DEMO · Evidencia fotográfica" },
   ];
