@@ -2,6 +2,58 @@
 
 Verificado el 12/12/2026. Procedimiento preparado; autorización pendiente. No se creó una aplicación OAuth estática ni se realizaron cambios en Supabase.
 
+## Valores confirmados para la aplicación propia (actualización)
+
+El usuario confirma que Alejandro ve las dos opciones de aprobación y la selección de proyectos. Se verificó Codex CLI **0.177.1**: la ayuda local admite cliente preinscrito, secreto de cliente y login `--no-browser`. [OpenAI documenta registro estático y callback por servidor](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks). Compatibilidad del mecanismo confirmada; el canje real sigue pendiente hasta crear/configurar la aplicación y completar un intento.
+
+Usar estos campos:
+
+| Campo | Valor |
+| --- | --- |
+| Nombre | CAPO Auditorías — Codex MCP |
+| Website URL | https://aliasjohel.github.io/capo-auditorias-demo/ |
+| Callback / Redirect URL | http://127.0.0.1:55432/callback |
+| Who approves access? | Each member, for themselves / Cada miembro, por su cuenta |
+| Which projects can it reach? | Let them choose / Déjalos elegir |
+| Scopes iniciales, únicamente | projects:read y database:read |
+
+El sitio es una referencia de la aplicación existente; no es el callback ni se modifica la publicación. Se recomienda aprobación por miembro para que cada grant conserve su identidad y permisos vigentes: Alejandro también puede autorizar como Owner. Tu rol Developer no cambia; con estos scopes podrías autorizar tu propia lectura posteriormente. [Supabase permite combinar aprobación por miembro y selección de proyectos](https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration/scoped-access); los ajustes se deben elegir deliberadamente porque no se pueden desactivar después de guardarlos. No elegir acceso a todos los proyectos durante el consentimiento.
+
+Los [metadatos públicos del proveedor](https://api.supabase.com/.well-known/oauth-authorization-server) anuncian issuer `https://api.supabase.com`, `authorization_response_iss_parameter_supported=true`, PKCE S256 y autenticación de cliente confidencial. Por eso se puede fijar el callback anterior para un cliente estático nuevo con callback explícito. Se comprobó que el puerto 55432 estaba libre en esta computadora; comprobar de nuevo al iniciar. No abrirlo en el router/firewall público. El callback se configura SOLO para CAPO, nunca mediante opciones globales:
+
+```toml
+# Fragmento de la configuración PRIVADA de Codex, fuera del repositorio.
+# Integrar en la entrada existente de CAPO; no duplicar tablas TOML.
+[mcp_servers.supabase-capo]
+url = "https://mcp.supabase.com/mcp?project_ref=pvbrrjaceohzievqhqjp&read_only=true"
+scopes = ["projects:read", "database:read"]
+
+[mcp_servers.supabase-capo.oauth]
+client_id = "REEMPLAZAR_POR_EL_CLIENT_ID_REAL"
+callback_url = "http://127.0.0.1:55432/callback"
+callback_port = 55432
+# El secreto real se incorpora únicamente de forma privada en el equipo.
+# No ponerlo en esta guía, Git, chat, WhatsApp ni frontend.
+```
+
+Este fragmento es una plantilla, no se aplicó a la configuración activa ni inició OAuth. El secreto del cliente confidencial debe introducirse localmente por el propietario/operador mediante un medio privado; no pedirlo por chat. No usar `codex mcp add` sin preparar el retorno: puede iniciar login automáticamente. Registrar el callback exacto anterior y configurar AMBOS campos callback_url/callback_port, además del client_id/secret reales, antes de iniciar el intento. Si la CLI genera otro redirect_uri, detenerse y contrastar configuración/metadatos; no autorizar con una URL aproximada ni recurrir a DCR.
+
+Para el primer intento preparado:
+
+```powershell
+codex mcp login supabase-capo --no-browser --scopes projects:read,database:read
+```
+
+Enviar al celular de Alejandro exclusivamente el enlace de autorización generado por ese intento. Él inicia sesión, verifica la aplicación/organización, elige **Specific projects** y SOLO **CAPO / pvbrrjaceohzievqhqjp**, revisa lectura y confirma. `Let them choose` por sí solo no concede un grant acotado: la selección posterior es imprescindible. [Supabase documenta esos dos scopes para verificar MCP sin escrituras](https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration/mcp-scoped-access).
+
+El teléfono puede terminar con error de conexión a 127.0.0.1:55432 porque apunta al teléfono. Alejandro copia la URL completa de retorno y la entrega por el canal privado acordado para pegarla en la terminal ORIGINAL que espera. Contiene un código de uso único: no publicarla ni enviarla al chat del asistente. Sin posibilidad de ese retorno privado, usar la sesión remota de la opción B. No se necesita instalar un servidor en el teléfono ni hacer público el callback. El éxito requiere confirmación de la terminal y posterior verificación de acceso concedido y consultas de lectura.
+
+No existe todavía una app creada/client_id conocido en esta sesión: no se puede entregar un enlace de consentimiento vigente antes de ese registro y del intento local. No usar el endpoint MCP como enlace de autorización. No habilitar scopes de escritura, secretos, proyectos/organización, Auth o Storage por anticipado.
+
+## Estado manual confirmado por el usuario
+
+Paso 00 completado: proyecto CAPO verificado en panel, rol SQL postgres, tres permisos necesarios verdaderos, sin objetos/funciones/bucket/políticas/archivos CAPO previos, publicación supabase_realtime existente sin tablas CAPO. Paso 01 ejecutado: cinco tablas con RLS=true, cuatro conteos a cero y registro de instalación confirmado. Únicamente falta contrastar la fecha `applied_at`; no repetir 00/01 ni cambiar los scripts ya ejecutados. OAuth se tramita en paralelo a las siguientes fases manuales.
+
 ## Qué está confirmado
 
 El destino es CAPO auditorios, ref `pvbrrjaceohzievqhqjp`, de la organización indicada por el usuario: Alejandro Díaz Auditorias. La pantalla anterior mostró esa organización, pero el acceso autenticado al proyecto todavía no pudo comprobarse.
