@@ -380,7 +380,7 @@ test("historial, Excel, PDF y compartir usan los mismos controles y adjuntan vid
     preferCSSPageSize: true,
     displayHeaderFooter: false,
   });
-  await p.locator("[data-share-pdf]").setInputFiles(pdf);
+  await p.getByRole('button',{name:'Compartir PDF y videos',exact:true}).click();
   await expect
     .poll(() => p.evaluate(() => window.__shared?.[0]?.type))
     .toBe("application/pdf");

@@ -21,7 +21,7 @@ const localDateTime = (value) => {
     ),
   );
 };
-async function excelImage(data) {
+export async function excelImage(data) {
   const match = data.match(/^data:image\/(png|jpeg);base64,/);
   if (match) return { base64: data, extension: match[1] };
   if (!/^data:image\/webp;base64,/.test(data))

@@ -2265,3 +2265,25 @@ td .text-button,
     height: 14mm;
   }
 }
+
+.icon-help {
+  margin-top: 16px;
+}
+.icon-help p {
+  margin-top: 10px;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  dialog[open] .modal-body {
+    padding: 14mm !important;
+  }
+  body:not(:has(dialog[open])) {
+    padding: 14mm;
+  }
+  .modal-body {
+    box-sizing: border-box;
+  }
+}

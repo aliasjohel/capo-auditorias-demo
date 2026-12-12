@@ -1,4 +1,4 @@
-# CAPO Auditorías v1.3 DEMO
+# CAPO Auditorías v1.3.1 DEMO
 
 Aplicación instalable, local y offline. Mantiene 51 ejercicios ficticios, cinco sectores y cero sucursales/auditorías en un perfil nuevo. No contiene el checklist operativo interno, autenticación ni sincronización remota.
 
@@ -8,7 +8,9 @@ Abrir https://aliasjohel.github.io/capo-auditorias-demo/ en Chrome con conexión
 
 Se buscan actualizaciones al abrir, volver al primer plano, recuperar red y periódicamente. El aviso ofrece **Actualizar ahora** y **Más tarde**. La recarga espera el guardado y se bloquea si hay errores o una evidencia en proceso. SHA-256 verifica todos los archivos antes de aceptar una compilación. Actualizar no borra IndexedDB ni datos locales.
 
-El icono definitivo fue proporcionado para esta publicación. Sus elementos y proporciones se conservan; solo se generaron los tamaños necesarios. La identidad instalada continúa siendo `/capo-auditorias-demo/`. Chrome y el sistema operativo administran el refresco de iconos de accesos directos, que puede tardar y requerir cerrar/reabrir la aplicación. No borrar datos para intentar actualizar un icono.
+**Buscar actualizaciones**, en Copias de seguridad, comprueba la versión, consulta el manifiesto en red y verifica los tamaños y SHA-256 de los iconos. No elimina IndexedDB, datos ni cachés ajenos. El manifiesto prioriza la red y conserva una copia offline.
+
+El icono definitivo fue proporcionado para esta publicación. Sus elementos y proporciones se conservan; solo se generaron los tamaños necesarios. La identidad instalada continúa siendo `/capo-auditorias-demo/`. Las rutas de iconos incluyen una versión nueva y la huella del original; los bytes de la imagen seleccionada se conservan. En Android/Chrome 144 o posterior, revisá el menú ⋮ → **Revisar actualización de la aplicación**, si aparece, y aceptá el icono de CAPO. Si no aparece, cerrá todas las ventanas de CAPO y volvé a abrirla con Chrome actualizado y conexión. Chrome/Android decide el momento y puede pedir una confirmación separada del icono. No desinstalar ni borrar datos para intentar forzarlo. [Comportamiento documentado por Chrome](https://developer.chrome.com/blog/improvements-to-web-app-updates).
 
 ## Uso y seguimiento
 
@@ -24,7 +26,11 @@ Los filtros y las opciones de Dirección/sector se eligen una sola vez en la pan
 
 Excel contiene una única hoja **Controles**, con filtros, encabezados fijos, texto ajustado y fotografías/firmas incrustadas. Los videos se identifican por nombre y se entregan como archivos originales adjuntos. Si el dispositivo no comparte varios archivos, se descarga un ZIP con el Excel y los videos. Los informes no muestran códigos CA- ni UUID de auditoría.
 
-Para PDF: **Imprimir / guardar PDF**. Los videos se identifican con nombre, duración y tamaño; no se incrustan como reproductores ni se usan enlaces temporales. Para enviar el PDF con sus videos, guardarlo y seleccionarlo en **Compartir PDF y videos**. Si el sistema no admite compartir ese conjunto, se descarga un ZIP. También se pueden descargar/compartir los videos individuales.
+Para PDF: **Descargar PDF** genera el documento directamente en el dispositivo, con fuentes, logo, fotografías y firmas incrustados. No incorpora la URL de la aplicación, el usuario del alojamiento ni encabezados/pies automáticos del navegador. Los únicos pies propios son CAPO y el número de página. **Imprimir PDF** imprime ese documento; Ctrl+P dentro de la vista previa también utiliza esa ruta. Si se bloquea la ventana de impresión, se descarga el PDF para abrirlo e imprimirlo.
+
+**Compartir PDF y videos** genera el PDF automáticamente y adjunta los videos originales de la misma selección. Si el sistema no admite compartir ese conjunto, se descarga un ZIP. No hace falta guardar ni seleccionar el PDF manualmente. Los videos se identifican con nombre, duración y tamaño; no se incrustan como reproductores ni se usan enlaces temporales. También se pueden descargar/compartir individualmente.
+
+La generación y la impresión del PDF funcionan offline después de la carga/actualización completa. No se utiliza un servidor de conversión ni se envían observaciones o evidencias fuera del dispositivo para generar el documento.
 
 ## Evidencias en video
 

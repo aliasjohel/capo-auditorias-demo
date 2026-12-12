@@ -1,3 +1,5 @@
+import { reportPdfBlob, printReportPdf } from "./pdf.js";
+import { checkAppUpdates } from "./updates.js";
 import {
   readVideo,
   videoLimits,
@@ -356,7 +358,7 @@ async function boot() {
         ? "Auditoría en curso"
         : routes.find((r) => r[0] === page)?.[1] || "CAPO";
     $("#app").innerHTML =
-      `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}capo-icon-192-v13.png" alt="Icono CAPO"></span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && data.audits.some((a) => a.status === "draft") ? `<b>${data.audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span><span class="top-avatar">AU</span></div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : backup()}</main><footer><span>CAPO v1.3 DEMO · demo.3 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
+      `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="Icono CAPO"></span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && data.audits.some((a) => a.status === "draft") ? `<b>${data.audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span><span class="top-avatar">AU</span></div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : backup()}</main><footer><span>CAPO v1.3.1 DEMO · demo.4 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
     decorate();
     updateSave();
   }
@@ -494,7 +496,7 @@ async function boot() {
       .map(([key, name]) => option(key, name, filters.followup))
       .join(
         "",
-      )}</select></label><label>Estado de resolución<select name="resolution"><option value="">Todos</option>${option("pending", "Pendiente de resolución", filters.resolution)}${option("solved", "Solucionado", filters.resolution)}</select></label><label>Desde<input type="date" name="from" value="${esc(filters.from)}"></label><label>Hasta<input type="date" name="to" value="${esc(filters.to)}"></label><label>Auditor<input name="auditor" placeholder="Nombre del auditor" value="${esc(filters.auditor)}"></label><label>Buscar en observaciones<input name="search" placeholder="Palabra o frase…" value="${esc(filters.search)}"></label></div>${reportSettings()}<div class="filter-bottom"><label class="checkbox"><input type="checkbox" name="pending" ${filters.pending ? "checked" : ""}> Observaciones pendientes</label><label class="checkbox"><input type="checkbox" name="recurrence" ${filters.recurrence ? "checked" : ""}> Incidencias reincidentes</label><button type="submit" class="secondary">Aplicar filtros</button></div></form></section><section class="card results"><div class="section-head"><div><h2>${rows.length} auditoría${rows.length === 1 ? "" : "s"}</h2><p>${Object.values(filters).some(Boolean) ? "Resultados de los filtros aplicados" : "Historial completo de este dispositivo"}</p></div><span class="muted">${rows.reduce((n, a) => n + a.items.length, 0)} controles coincidentes</span></div>${rows.length ? auditTable(rows) : empty("No hay resultados", "Probá con otros filtros o completá tu primera auditoría.")}</section>${page === "reports" ? '<p class="muted">Los informes usan los filtros de esta pantalla y solo incluyen controles con intervención. Excel reúne todos los datos y las imágenes en una única hoja Controles. La vista previa se puede imprimir o guardar como PDF.</p>' : ""}`;
+      )}</select></label><label>Estado de resolución<select name="resolution"><option value="">Todos</option>${option("pending", "Pendiente de resolución", filters.resolution)}${option("solved", "Solucionado", filters.resolution)}</select></label><label>Desde<input type="date" name="from" value="${esc(filters.from)}"></label><label>Hasta<input type="date" name="to" value="${esc(filters.to)}"></label><label>Auditor<input name="auditor" placeholder="Nombre del auditor" value="${esc(filters.auditor)}"></label><label>Buscar en observaciones<input name="search" placeholder="Palabra o frase…" value="${esc(filters.search)}"></label></div>${reportSettings()}<div class="filter-bottom"><label class="checkbox"><input type="checkbox" name="pending" ${filters.pending ? "checked" : ""}> Observaciones pendientes</label><label class="checkbox"><input type="checkbox" name="recurrence" ${filters.recurrence ? "checked" : ""}> Incidencias reincidentes</label><button type="submit" class="secondary">Aplicar filtros</button></div></form></section><section class="card results"><div class="section-head"><div><h2>${rows.length} auditoría${rows.length === 1 ? "" : "s"}</h2><p>${Object.values(filters).some(Boolean) ? "Resultados de los filtros aplicados" : "Historial completo de este dispositivo"}</p></div><span class="muted">${rows.reduce((n, a) => n + a.items.length, 0)} controles coincidentes</span></div>${rows.length ? auditTable(rows) : empty("No hay resultados", "Probá con otros filtros o completá tu primera auditoría.")}</section>${page === "reports" ? '<p class="muted">Los informes usan los filtros de esta pantalla y solo incluyen controles con intervención. Excel reúne todos los datos y las imágenes en una única hoja Controles. El PDF se genera directamente en este dispositivo, sin URL ni encabezados del navegador.</p>' : ""}`;
   }
   function sectorOptions(selected) {
     const map = new Map(data.sectors.map((s) => [s.id, s.name]));
@@ -555,7 +557,7 @@ async function boot() {
   }
   function backup() {
     const limits = videoLimits(data);
-    return `${heading("PROTECCIÓN DE DATOS", "Copias de seguridad", "Exportá y restaurá la información de este dispositivo.")}<div class="notice">${icon("circle-alert")}<div><strong>El almacenamiento local no es una copia de seguridad.</strong><p>Si borrás los datos del navegador o perdés el dispositivo, podés perder tus auditorías. Guardá respaldos fuera de este equipo.</p></div></div><div class="backup-grid"><section class="card padded">${icon("download")}<h2>Exportar respaldo completo</h2><p>Incluye sucursales, versiones de checklist, auditorías, borradores, fotografías y videos originales.</p><p><b>${data.audits.length}</b> auditorías · <b>${data.branches.length}</b> sucursales</p>${button("backup-export", "Descargar respaldo JSON", "primary")}</section><section class="card padded">${icon("database-backup")}<h2>Restaurar respaldo</h2><p>Se valida el formato antes de importar. Verás los registros nuevos y los conflictos antes de confirmar.</p><label class="file-button secondary">Elegir archivo JSON<input type="file" id="backup-file" accept="application/json,.json"></label></section></div><section class="card padded"><h2>Límites de video</h2><form id="video-limits-form"><div class="form-grid"><label>Duración máxima (segundos)<input name="seconds" type="number" min="1" max="300" step="1" value="${limits.seconds}" required></label><label>Tamaño máximo (MB)<input name="megabytes" type="number" min="1" max="100" step="1" value="${limits.megabytes}" required></label></div><p>Valores iniciales: 30 segundos y 20 MB. Se aplican a videos nuevos; los existentes se conservan. Los videos grandes aumentan el uso de almacenamiento y memoria. La reproducción depende de los formatos admitidos por el dispositivo.</p><button class="secondary" type="submit">Guardar límites de video</button></form></section><section class="card padded"><h2>Instalación y conexión</h2><p>Instalá CAPO DEMO desde el menú de Chrome en Windows o Android. No requiere Node.js. Esperá la primera carga completa con internet para trabajar offline. Los datos pertenecen a este navegador y dispositivo.</p><p>${navigator.onLine ? "El navegador informa red disponible; el acceso a internet no está verificado." : "El navegador no detecta red."} Los datos se guardan en IndexedDB.</p><p>Sincronización remota: no configurada. No se envían datos a un servidor ni se marca información como sincronizada.</p><p>Registros locales sin respaldo remoto: ${data.audits.length}. La sincronización entre dispositivos y autenticación pertenecen a la segunda etapa.</p>${button("install", "Instalar aplicación", "secondary")} ${button("update", "Buscar actualización", "text-button")} ${button("persistent", "Solicitar almacenamiento persistente", "text-button")}<p id="storage-status" class="muted"></p></section>`;
+    return `${heading("PROTECCIÓN DE DATOS", "Copias de seguridad", "Exportá y restaurá la información de este dispositivo.")}<div class="notice">${icon("circle-alert")}<div><strong>El almacenamiento local no es una copia de seguridad.</strong><p>Si borrás los datos del navegador o perdés el dispositivo, podés perder tus auditorías. Guardá respaldos fuera de este equipo.</p></div></div><div class="backup-grid"><section class="card padded">${icon("download")}<h2>Exportar respaldo completo</h2><p>Incluye sucursales, versiones de checklist, auditorías, borradores, fotografías y videos originales.</p><p><b>${data.audits.length}</b> auditorías · <b>${data.branches.length}</b> sucursales</p>${button("backup-export", "Descargar respaldo JSON", "primary")}</section><section class="card padded">${icon("database-backup")}<h2>Restaurar respaldo</h2><p>Se valida el formato antes de importar. Verás los registros nuevos y los conflictos antes de confirmar.</p><label class="file-button secondary">Elegir archivo JSON<input type="file" id="backup-file" accept="application/json,.json"></label></section></div><section class="card padded"><h2>Límites de video</h2><form id="video-limits-form"><div class="form-grid"><label>Duración máxima (segundos)<input name="seconds" type="number" min="1" max="300" step="1" value="${limits.seconds}" required></label><label>Tamaño máximo (MB)<input name="megabytes" type="number" min="1" max="100" step="1" value="${limits.megabytes}" required></label></div><p>Valores iniciales: 30 segundos y 20 MB. Se aplican a videos nuevos; los existentes se conservan. Los videos grandes aumentan el uso de almacenamiento y memoria. La reproducción depende de los formatos admitidos por el dispositivo.</p><button class="secondary" type="submit">Guardar límites de video</button></form></section><section class="card padded"><h2>Instalación y conexión</h2><p>Instalá CAPO DEMO desde el menú de Chrome en Windows o Android. No requiere Node.js. Esperá la primera carga completa con internet para trabajar offline. Los datos pertenecen a este navegador y dispositivo.</p><p>${navigator.onLine ? "El navegador informa red disponible; el acceso a internet no está verificado." : "El navegador no detecta red."} Los datos se guardan en IndexedDB.</p><p>Sincronización remota: no configurada. No se envían datos a un servidor ni se marca información como sincronizada.</p><p>Registros locales sin respaldo remoto: ${data.audits.length}. La sincronización entre dispositivos y autenticación pertenecen a la segunda etapa.</p>${button("install", "Instalar aplicación", "secondary")} ${button("update", "Buscar actualizaciones", "text-button")} ${button("persistent", "Solicitar almacenamiento persistente", "text-button")}<p id="storage-status" class="muted"></p><p id="update-status" role="status"></p><details class="icon-help"><summary>Actualizar el icono en Android</summary><p>Usá Buscar actualizaciones con conexión. Después de actualizar CAPO, abrí el menú ⋮ de la aplicación o de Chrome y elegí «Revisar actualización de la aplicación», si aparece. Aceptá el icono definitivo de CAPO.</p><p>Si sigue el icono anterior, cerrá todas las ventanas de CAPO y volvé a abrirla con Chrome actualizado y conexión. Chrome/Android administra la confirmación y el plazo del cambio del acceso directo. No desinstales ni borres datos: no es necesario para actualizar.</p></details></section>`;
   }
   function modal(title, content, wide = false) {
     const d = $("#modal");
@@ -669,7 +671,7 @@ async function boot() {
     lastReport = reports;
     modal(
       "Vista previa del informe",
-      `${reportHTML(reports)}<div class="form-footer">${button("report-export", "Descargar informe Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("print", "Imprimir / guardar PDF", "secondary")}${selectedVideos(lastReport || []).length ? button("report-videos", "Descargar videos del informe", "secondary") : ""}<label class="file-button secondary">Compartir PDF y videos<input type="file" accept="application/pdf" data-share-pdf></label></div>`,
+      `${reportHTML(reports)}<div class="form-footer">${button("report-export", "Descargar informe Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("pdf-download", "Descargar PDF", "primary")}${button("print", "Imprimir PDF", "secondary")}${selectedVideos(lastReport || []).length ? button("report-videos", "Descargar videos del informe", "secondary") : ""}${button("pdf-share", "Compartir PDF y videos", "secondary")}</div>`,
       true,
     );
   }
@@ -692,7 +694,7 @@ async function boot() {
               .join("")}</section>`
           : ""
       }
-      <div class="form-footer">${button("report-export", "Exportar Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("print", "Imprimir / guardar PDF", "secondary")}${selectedVideos(lastReport || []).length ? button("report-videos", "Descargar videos del informe", "secondary") : ""}<label class="file-button secondary">Compartir PDF y videos<input type="file" accept="application/pdf" data-share-pdf></label></div>`,
+      <div class="form-footer">${button("report-export", "Exportar Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("pdf-download", "Descargar PDF", "primary")}${button("print", "Imprimir PDF", "secondary")}${selectedVideos(lastReport || []).length ? button("report-videos", "Descargar videos del informe", "secondary") : ""}${button("pdf-share", "Compartir PDF y videos", "secondary")}</div>`,
       true,
     );
   }
@@ -835,6 +837,15 @@ async function boot() {
     );
   }
 
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "p") {
+      const print = $('#modal[open] [data-action="print"]');
+      if (print) {
+        e.preventDefault();
+        if (!print.disabled) print.click();
+      }
+    }
+  });
   document.addEventListener("click", async (e) => {
     const el = e.target.closest("[data-action]");
     if (!el) return;
@@ -1127,15 +1138,72 @@ async function boot() {
         toast("Informe generado con los filtros seleccionados.");
       } else if (action === "single-export") {
         await exportExcel(lastReport || selectedReports(id, true), false, data);
-      } else if (action === "print") {
-        await Promise.all(
-          $$("img", $("#modal")).map((img) => img.decode().catch(() => {})),
-        );
-        await document.fonts?.ready;
-        toast(
-          "En el diálogo del navegador, podés desactivar Encabezados y pies de página en Más configuración.",
-        );
-        window.print();
+      } else if (
+        action === "pdf-download" ||
+        action === "pdf-share" ||
+        action === "print"
+      ) {
+        const reports = structuredClone(lastReport || []);
+        const options = {
+          logoUrl: new URL(
+            "capo-icon-192-demo4-4d0f2e06.png",
+            new URL(import.meta.env.BASE_URL, location.href),
+          ).href,
+        };
+        // Reserve the PDF viewer during the user gesture so Chrome need not allow an async popup.
+        const printWindow =
+          action === "print" ? window.open("", "_blank") : null;
+        if (printWindow) {
+          printWindow.document.title = "CAPO · Preparando PDF";
+          printWindow.document.body.textContent = "Preparando el informe CAPO…";
+        }
+        el.disabled = true;
+        try {
+          if (action === "print" && printWindow) {
+            await printReportPdf(reports, options, printWindow);
+            toast(
+              "Impresión del PDF preparado, sin encabezados de la página web.",
+            );
+          } else {
+            const blob = await reportPdfBlob(reports, options);
+            const file = new File(
+              [blob],
+              "CAPO-informe-" + localDate() + ".pdf",
+              { type: "application/pdf" },
+            );
+            if (action === "pdf-share") {
+              const files = [
+                file,
+                ...selectedVideos(reports).map(
+                  (e) =>
+                    new File([videoBlob(e.video)], e.name, {
+                      type: e.video.type,
+                    }),
+                ),
+              ];
+              const mode = await shareFiles(files, true);
+              toast(
+                mode === "zip"
+                  ? "PDF y videos originales descargados en un ZIP."
+                  : mode === "shared"
+                    ? "PDF compartido con sus evidencias."
+                    : "PDF descargado.",
+              );
+            } else {
+              download(file, file.name);
+              toast(
+                action === "print"
+                  ? "El navegador bloqueó la ventana. Abrí el PDF descargado para imprimirlo."
+                  : "PDF generado sin URL ni encabezados del navegador.",
+              );
+            }
+          }
+        } catch (error) {
+          printWindow?.close();
+          throw error;
+        } finally {
+          el.disabled = false;
+        }
       } else if (action === "backup-export") {
         await saveQueue.catch(() => {});
         download(
@@ -1163,12 +1231,28 @@ async function boot() {
             "En Chrome/Edge: menú > Instalar aplicación. En iPhone/iPad: Safari > Compartir > Agregar a inicio. Requiere HTTPS o localhost.",
           );
       } else if (action === "update") {
-        if (registration) {
-          await registration.update();
-          if (registration.waiting) showUpdate();
-          else
-            toast("Buscando actualizaciones. Se avisará cuando estén listas.");
-        } else toast("El modo offline todavía no está disponible.", true);
+        el.disabled = true;
+        const status = $("#update-status");
+        if (status)
+          status.textContent = "Comprobando versión, manifiesto e icono…";
+        try {
+          const result = await checkAppUpdates(
+            registration,
+            document.querySelector("link[rel=manifest]").href,
+          );
+          if (result.waiting) showUpdate();
+          if (status)
+            status.textContent =
+              (result.waiting
+                ? "Nueva versión lista. Elegí Actualizar ahora o Más tarde. "
+                : "No hay una versión nueva lista para activar. ") +
+              "Manifiesto e icono definitivo verificados. En Android, revisá «Revisar actualización de la aplicación» en el menú ⋮ si el acceso directo conserva el icono anterior. No se borraron datos.";
+        } catch (error) {
+          if (status) status.textContent = error.message;
+          throw error;
+        } finally {
+          el.disabled = false;
+        }
       } else if (action === "activate-update") {
         await saveQueue;
         if (saveError || saving || pendingMedia)
@@ -1404,18 +1488,6 @@ async function boot() {
   document.addEventListener("change", async (e) => {
     const el = e.target;
     try {
-      if (el.hasAttribute("data-share-pdf")) {
-        if (el.files[0]) {
-          const mode = await sharePDF(el.files[0], lastReport || []);
-          toast(
-            mode === "zip"
-              ? "PDF y videos descargados en un ZIP."
-              : "PDF preparado con sus videos originales.",
-          );
-        }
-        el.value = "";
-        return;
-      }
       if (el.dataset.videoUpload) {
         const a = audit(),
           i = a.items.find((i) => i.id === el.dataset.videoUpload);

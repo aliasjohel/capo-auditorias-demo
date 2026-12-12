@@ -11,11 +11,14 @@ async function files(dir) {
 }
 const paths = (await files("dist")).sort();
 const hash = createHash("sha256");
-const assets=[];
+const assets = [];
 for (const p of paths) {
-  const bytes=await readFile(p);
+  const bytes = await readFile(p);
   hash.update(p).update(bytes);
-  assets.push({url:p.slice(5),integrity:'sha256-'+createHash('sha256').update(bytes).digest('base64')});
+  assets.push({
+    url: p.slice(5),
+    integrity: "sha256-" + createHash("sha256").update(bytes).digest("base64"),
+  });
 }
 const cache = `capo-shell-${hash.digest("hex").slice(0, 12)}`;
 await writeFile(
@@ -27,6 +30,12 @@ self.addEventListener('message',e=>{if(e.data==='ACTIVATE')e.waitUntil(self.skip
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;
 if(!e.request.url.startsWith(self.registration.scope))return;
+if(new URL(e.request.url).pathname===new URL('manifest.webmanifest',self.registration.scope).pathname){
+e.respondWith(fetch(new Request(e.request,{cache:'no-store'})).then(async response=>{
+if(!response.ok)throw Error('manifest unavailable');
+const headers=new Headers(response.headers);headers.delete('Content-Encoding');headers.delete('Content-Length');headers.set('X-CAPO-Manifest-Source','network');
+return new Response(await response.blob(),{status:response.status,headers});
+}).catch(async()=>{const hit=await caches.open(CACHE).then(c=>c.match(new URL('manifest.webmanifest',self.registration.scope).href));if(!hit)return Response.error();const headers=new Headers(hit.headers);headers.delete('Content-Encoding');headers.delete('Content-Length');headers.set('X-CAPO-Manifest-Source','cache');return new Response(await hit.blob(),{status:hit.status,headers})}));return;}
 e.respondWith(caches.open(CACHE).then(c=>c.match(e.request.mode==='navigate'?new URL('index.html',self.registration.scope).href:e.request,{ignoreVary:true})).then(hit=>hit||fetch(e.request)));});`,
 );
-await writeFile('dist/.nojekyll','');
+await writeFile("dist/.nojekyll", "");
