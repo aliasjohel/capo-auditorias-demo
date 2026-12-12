@@ -84,7 +84,7 @@ async function login(page) {
 test("acceso privado, recuperación, sesión persistente y separación de la DEMO", async ({
   page,
   context,
-}) => {
+}, info) => {
   const m = await mock(context);
   await page.goto("/");
   await expect(
@@ -125,6 +125,50 @@ test("acceso privado, recuperación, sesión persistente y separación de la DEM
   const databases = await page.evaluate(() => indexedDB.databases());
   expect(databases.map((d) => d.name)).not.toContain("capo-auditorias-demo");
   expect(m.outbound).toEqual([]);
+  await page.locator("#capo-cloud summary").click();
+  await page
+    .getByRole("button", { name: "Recuperar cambios pendientes", exact: true })
+    .click();
+  const pendingDownload = page.waitForEvent("download");
+  await page
+    .getByRole("button", {
+      name: "Descargar copia de recuperación",
+      exact: true,
+    })
+    .click();
+  const recoveryFile = await pendingDownload;
+  const recovery = JSON.parse(
+    await (
+      await import("node:fs/promises")
+    ).readFile(await recoveryFile.path(), "utf8"),
+  );
+  expect(recovery.format).toBe("capo-account-recovery");
+  expect(recovery.userId).toBe(user);
+  expect(recovery.workspace.pending).toEqual([]);
+  expect(recovery.workspace.profile).toBeUndefined();
+  expect(JSON.stringify(recovery)).not.toContain("synthetic-refresh");
+  await page.screenshot({ path: info.outputPath("recuperacion-cuenta.png") });
+  await page
+    .locator("#capo-recovery-file")
+    .setInputFiles({
+      name: "recuperacion.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(recovery)),
+    });
+  page.once("dialog", (d) => d.accept());
+  const previousCopy = page.waitForEvent("download");
+  await Promise.all([
+    page.waitForEvent("load"),
+    page
+      .getByRole("button", { name: "Validar y restaurar", exact: true })
+      .click(),
+  ]);
+  expect((await previousCopy).suggestedFilename()).toBe(
+    "CAPO-recuperacion-cuenta.json",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Cada control cuenta." }),
+  ).toBeVisible();
   await page.locator("#capo-cloud summary").click();
   await page
     .getByRole("button", { name: "Cerrar sesión", exact: true })

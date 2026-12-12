@@ -1,6 +1,10 @@
 import { validateControlLinks } from "../equivalence.js";
 // Shared wire format. Local evidence stays in IndexedDB; the server receives refs.
-export const PROJECT_REF = "pvbrrjaceohzievqhqjp";
+import {
+  PROJECT_REF,
+  PROJECT_URL,
+} from "../../supabase/functions/_shared/capo-project.js";
+export { PROJECT_REF, PROJECT_URL };
 export const CONFIG_ID = "00000000-0000-4000-8000-000000000001";
 export const COLLECTIONS = {
   branch: "branches",
@@ -77,10 +81,7 @@ export function canWrite(profile, r) {
   );
 }
 export function validatePublicConfig(config) {
-  if (
-    config?.projectRef !== PROJECT_REF ||
-    config.url !== `https://${PROJECT_REF}.supabase.co`
-  )
+  if (config?.projectRef !== PROJECT_REF || config.url !== PROJECT_URL)
     throw Error("El proyecto no corresponde a CAPO.");
   if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey || ""))
     throw Error("Se requiere la clave pública publicable de CAPO.");

@@ -1713,7 +1713,7 @@ async function boot() {
     }
   });
   render();
-  cloud?.attach({flush:()=>saveQueue,refresh:async()=>{
+  cloud?.attach({flush:async()=>{await saveQueue;if(pendingMedia || saving || saveError)throw Error('Esperá a que terminen de guardarse los cambios y evidencias.');},refresh:async()=>{
     await saveQueue;
     if (pendingMedia) return;
     data=await readData();

@@ -1,4 +1,4 @@
-const PROJECT_URL = "https://pvbrrjaceohzievqhqjp.supabase.co";
+import { PROJECT_URL } from "../_shared/capo-project.js";
 export function makeAdminHandler({ getEnv, createClient }) {
   return async (req) => {
     const allowed = getEnv("CAPO_ALLOWED_ORIGIN");

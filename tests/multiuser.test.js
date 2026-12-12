@@ -70,6 +70,84 @@ function server() {
   };
 }
 const opts = { online: () => true };
+test("cambios retenidos por permisos no bloquean otros controles autorizados", async () => {
+  const remote = server(),
+    store = await device();
+  let d = await store.read();
+  const allowed = crypto.randomUUID(),
+    revoked = crypto.randomUUID();
+  d.branches = [
+    { id: allowed, name: "Autorizada" },
+    { id: revoked, name: "Revocada" },
+  ];
+  await store.write(d, d.token);
+  const engine = new SyncEngine(store, remote, opts);
+  await engine.run();
+  d = await store.read();
+  const first = crypto.randomUUID(),
+    second = crypto.randomUUID();
+  d.audits = [
+    { id: first, branchId: allowed, status: "draft", items: [] },
+    { id: second, branchId: revoked, status: "draft", items: [] },
+  ];
+  await store.write(d, d.token);
+  remote.profile = async () => ({
+    ...profile,
+    role: "auditor",
+    branches: [{ branch_id: allowed, can_audit: true, can_report: true }],
+  });
+  const pull = remote.pull.bind(remote);
+  remote.pull = async () =>
+    (await pull()).filter((r) =>
+      r.kind === "branch"
+        ? r.id === allowed
+        : r.kind === "audit"
+          ? r.branch_id === allowed
+          : true,
+    );
+  let status;
+  engine.onStatus = (s) => (status = s);
+  await engine.run();
+  assert.ok(remote.records.has("audit:" + first));
+  assert.ok(!remote.records.has("audit:" + second));
+  assert.equal((await store.get()).pending.length, 1);
+  assert.match(status.error, /retenido/);
+  assert.equal((await store.read()).audits.length, 1);
+  await engine.stop();
+  store.lock();
+});
+test("el conflicto guarda también los originales de la versión remota antes de ofrecer su recuperación", async () => {
+  const remote = server(),
+    store = await device();
+  const id = crypto.randomUUID();
+  let d = await store.read();
+  d.branches = [{ id, name: "Local" }];
+  await store.write(d, d.token);
+  remote.records.set("branch:" + id, {
+    kind: "branch",
+    id,
+    branch_id: null,
+    payload: { id, name: "Remota" },
+    revision: 3,
+  });
+  let hydrated = false;
+  remote.hydrate = async (record) => {
+    hydrated = true;
+    return {
+      ...record,
+      payload: { ...record.payload, originalVerified: true },
+    };
+  };
+  const engine = new SyncEngine(store, remote, opts);
+  await engine.run();
+  assert.equal(hydrated, true);
+  assert.equal(
+    (await store.get()).conflicts[0].remote.payload.originalVerified,
+    true,
+  );
+  await engine.stop();
+  store.lock();
+});
 test("cuenta aislada, instalación vacía, CAS entre ventanas y cierre sin borrar pendientes", async () => {
   const a = await device();
   assert.deepEqual(await a.read(), cleanData());

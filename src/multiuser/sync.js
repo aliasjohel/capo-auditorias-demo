@@ -166,6 +166,7 @@ export class SyncEngine {
         v.lastAuthorizedAt = Date.now();
       });
       let v = await this.store.get();
+      let retained = 0;
       for (const queued of v.pending) {
         if (this.stopped) return;
         if (
@@ -175,10 +176,16 @@ export class SyncEngine {
           continue;
         const operation = await this.store.claim(queued.operation_id);
         if (!operation) continue;
-        if (!canWrite(this.store.profile, operation))
-          throw Error(
-            "Permisos revocados. Los cambios pendientes permanecen aislados en esta cuenta.",
-          );
+        const author = v.base[keyOf(operation)]?.created_by;
+        if (
+          !canWrite(this.store.profile, operation) ||
+          (this.store.profile.role === "auditor" &&
+            author &&
+            author !== this.store.user)
+        ) {
+          retained++;
+          continue;
+        }
         const { record, files } = await mediaWire(operation);
         if (files.size && this.remote.usage) {
           const usage = await this.remote.usage();
@@ -207,7 +214,10 @@ export class SyncEngine {
             operation_id: operation.reserve_id,
           });
           if (reserved.conflict) {
-            await this.store.conflict(operation, reserved.record);
+            await this.store.conflict(
+              operation,
+              await this.conflictRecord(reserved.record),
+            );
             continue;
           }
           record.expected_revision = reserved.record.revision;
@@ -219,7 +229,10 @@ export class SyncEngine {
         if (this.stopped) return;
         const result = await this.remote.commit(record);
         if (result.conflict) {
-          await this.store.conflict(operation, result.record);
+          await this.store.conflict(
+            operation,
+            await this.conflictRecord(result.record),
+          );
           continue;
         }
         await this.store.accept(operation, result.record);
@@ -236,6 +249,9 @@ export class SyncEngine {
           : v.pending.length
             ? "pending"
             : "synced",
+        retained
+          ? `${retained} cambio(s) retenido(s) por permisos actuales. No se eliminaron ni se enviaron; los demás registros autorizados se procesaron.`
+          : "",
       );
     } catch (e) {
       if (!this.stopped) {
@@ -253,6 +269,9 @@ export class SyncEngine {
           );
       }
     }
+  }
+  async conflictRecord(record) {
+    return record && this.remote.hydrate ? this.remote.hydrate(record) : record;
   }
   start() {
     this.unsubscribe = this.remote.subscribe(() => this.run());

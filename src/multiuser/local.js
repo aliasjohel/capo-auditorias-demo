@@ -1,4 +1,10 @@
 import { cleanData, changesOf, canWrite, keyOf, dataOf } from "./model.js";
+import { accountDatabaseName } from "../../supabase/functions/_shared/capo-project.js";
+import {
+  createRecovery,
+  validateRecovery,
+  canRestoreRead,
+} from "./recovery.js";
 const request = (r) =>
   new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
@@ -6,7 +12,8 @@ const request = (r) =>
   });
 export class AccountStore {
   constructor(project, user, profile) {
-    this.name = `capo-v2-${project}-${user}`;
+    this.name = accountDatabaseName(project, user);
+    this.project = project;
     this.user = user;
     this.profile = profile;
     this.locked = false;
@@ -64,6 +71,78 @@ export class AccountStore {
   }
   async read() {
     return (await this.get()).data;
+  }
+  async recovery() {
+    return createRecovery(this.project, this.user, await this.get());
+  }
+  async restoreRecovery(archive) {
+    const restored = await validateRecovery(archive, this.project, this.user);
+    await this.mutate((v) => {
+      for (const r of restored.pending) {
+        const existing = v.pending.find(
+          (p) => p.operation_id === r.operation_id,
+        );
+        if (existing) {
+          if (
+            keyOf(existing) !== keyOf(r) ||
+            JSON.stringify(existing.payload) !== JSON.stringify(r.payload) ||
+            !!existing.deleted !== !!r.deleted
+          )
+            throw Error(
+              "La operación existente difiere del respaldo. Revisá el conflicto antes de restaurar.",
+            );
+          continue;
+        }
+        if (v.pending.some((p) => keyOf(p) === keyOf(r)))
+          throw Error(
+            "Hay cambios pendientes para el mismo registro. Resolvelos antes de restaurar esa cola.",
+          );
+      }
+      const currentIds = new Set(v.pending.map((p) => p.operation_id));
+      for (const r of restored.pending)
+        if (!currentIds.has(r.operation_id)) {
+          v.pending.push(r);
+          currentIds.add(r.operation_id);
+        }
+      for (const r of Object.values(restored.base))
+        if (
+          r &&
+          keyOf(r) in restored.base &&
+          !v.base[keyOf(r)] &&
+          canRestoreRead(this.profile, r)
+        )
+          v.base[keyOf(r)] = r;
+      for (const c of restored.conflicts)
+        if (
+          !v.conflicts.some(
+            (x) => x.operation.operation_id === c.operation.operation_id,
+          )
+        )
+          v.conflicts.push(c);
+      const previous = new Set(
+        (v.resolutions || []).map((r) => JSON.stringify(r)),
+      );
+      for (const r of restored.resolutions)
+        if (!previous.has(JSON.stringify(r))) {
+          v.resolutions = [...(v.resolutions || []), r];
+          previous.add(JSON.stringify(r));
+        }
+      const rows = new Map(
+        Object.values(v.base)
+          .filter((r) => canRestoreRead(this.profile, r))
+          .map((r) => [keyOf(r), r]),
+      );
+      for (const r of v.pending)
+        if (canRestoreRead(this.profile, r)) rows.set(keyOf(r), r);
+      v.data = {
+        ...dataOf([...rows.values()]),
+        token: crypto.randomUUID(),
+        savedAt: new Date().toISOString(),
+      };
+      // Never import cached roles, session tokens or authorization timestamps.
+      v.profile = this.profile;
+    });
+    this.onchange?.();
   }
   async write(data, expectedToken) {
     const value = await this.mutate((v) => {

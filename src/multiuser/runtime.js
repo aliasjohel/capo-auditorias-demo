@@ -1,5 +1,6 @@
 import {
   PROJECT_REF,
+  PROJECT_URL,
   dataOf,
   migrationPreview,
   applyMigration,
@@ -19,6 +20,7 @@ import { useAccountStore } from "../db.js";
 import { validateBackup } from "../domain.js";
 import { verifyVideoIntegrity } from "../video.js";
 import { download } from "../export.js";
+import { validateRecovery } from "./recovery.js";
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -40,7 +42,7 @@ export async function enterWorkspace() {
   const root = document.getElementById("app");
   const config = {
     projectRef: PROJECT_REF,
-    url: `https://${PROJECT_REF}.supabase.co`,
+    url: PROJECT_URL,
     publishableKey: import.meta.env.VITE_CAPO_PUBLISHABLE_KEY,
   };
   if (!config.publishableKey) {
@@ -199,6 +201,11 @@ export async function enterWorkspace() {
     panel.innerHTML = `<details><summary>${esc(labels[status.state])} · ${status.pending} pendiente(s)${status.conflicts ? ` · ${status.conflicts} conflicto(s)` : ""}</summary><p>${esc(store.profile.display_name)} · ${esc({ admin: "Administrador", auditor: "Auditor", direction: "Dirección" }[store.profile.role])}</p><p>${esc(status.error || notice)}</p><p>Los cambios pendientes se conservan al cerrar sesión. Offline: solo información autorizada previamente, durante un máximo de 8 horas desde su verificación.</p><button id="capo-retry" class="secondary">Reintentar sincronización</button> <button id="capo-conflicts" class="secondary">Revisar conflictos</button> <button id="capo-logout" class="secondary">Cerrar sesión</button>${store.profile.role === "admin" ? '<button id="capo-users" class="secondary">Administrar usuarios</button> <button id="capo-migrate" class="secondary">Migrar respaldo local</button> <button id="capo-remote-backup" class="secondary">Exportar respaldo remoto</button>' : ""}</details>`;
     panel.querySelector("#capo-retry").onclick = () => engine.run();
     panel.querySelector("details").open = expanded;
+    const recoverButton = document.createElement("button");
+    recoverButton.className = "secondary";
+    recoverButton.textContent = "Recuperar cambios pendientes";
+    recoverButton.onclick = showRecovery;
+    panel.querySelector("details").append(recoverButton);
     if (usage) {
       const summary = document.createElement("p");
       summary.textContent = `Evidencias CAPO: ${(usage.storageBytes / 1024 ** 2).toFixed(1)} MB de referencia gratuita de 1024 MB · ${usage.storageObjects} archivos. Tablas CAPO: ${(usage.recordsBytes / 1024 ** 2).toFixed(1)} MB. No incluye tráfico ni el resto del consumo del proyecto.`;
@@ -224,6 +231,66 @@ export async function enterWorkspace() {
     d.querySelector("#capo-modal-close").onclick = () => d.close();
     if (!d.open) d.showModal();
     return d;
+  }
+  async function recoveryDownload() {
+    await hooks.flush?.();
+    const archive = await store.recovery();
+    download(
+      new Blob([JSON.stringify(archive, null, 2)], {
+        type: "application/json",
+      }),
+      "CAPO-recuperacion-cuenta.json",
+    );
+  }
+  function showRecovery() {
+    const d = dialog(
+      "Recuperación de cambios pendientes",
+      `<p>Esta copia conserva la cola de envío, los conflictos, sus versiones y las evidencias originales de tu cuenta. No contiene contraseñas ni tokens de acceso. Puede ocupar mucho espacio: guardala protegida fuera del navegador.</p><button class="primary" id="capo-recovery-export">Descargar copia de recuperación</button><hr><p>Restaurá únicamente una copia del mismo proyecto y cuenta. Se verifica su integridad; los cambios se sincronizarán cuando haya conexión y autorización, manteniendo la detección de conflictos. Antes se descarga una copia del estado actual.</p><input type="file" id="capo-recovery-file" accept="application/json"><button class="secondary" id="capo-recovery-import">Validar y restaurar</button>`,
+    );
+    d.querySelector("#capo-recovery-export").onclick = async () => {
+      try {
+        await recoveryDownload();
+        d.querySelector("#cloud-message").textContent =
+          "Copia de recuperación descargada.";
+      } catch (e) {
+        d.querySelector("#cloud-message").textContent = e.message;
+      }
+    };
+    d.querySelector("#capo-recovery-import").onclick = async (e) => {
+      const file = d.querySelector("#capo-recovery-file").files[0];
+      if (!file) {
+        d.querySelector("#cloud-message").textContent =
+          "Seleccioná una copia de recuperación.";
+        return;
+      }
+      const button = e.currentTarget;
+      button.disabled = true;
+      let stopped = false;
+      try {
+        const archive = JSON.parse(await file.text());
+        await validateRecovery(archive, PROJECT_REF, current.user.id);
+        if (
+          !confirm(
+            "¿Confirmás recuperar la cola de esta cuenta? No se eliminan datos ni se cambian permisos. Las operaciones se volverán a verificar en el servidor.",
+          )
+        )
+          return;
+        await hooks.flush?.();
+        await engine.stop();
+        stopped = true;
+        await recoveryDownload();
+        await store.restoreRecovery(archive);
+        location.reload();
+      } catch (err) {
+        d.querySelector("#cloud-message").textContent = err.message;
+        if (stopped) {
+          engine.stopped = false;
+          engine.start();
+        }
+      } finally {
+        button.disabled = false;
+      }
+    };
   }
   async function showConflicts() {
     const value = await store.get(),

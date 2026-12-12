@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { PROJECT_REF, validatePublicConfig } from "./model.js";
+import { validatePublicConfig } from "./model.js";
+import { authStorageKey } from "../../supabase/functions/_shared/capo-project.js";
 export function authClient(config) {
   validatePublicConfig(config);
   return createClient(config.url, config.publishableKey, {
@@ -8,13 +9,13 @@ export function authClient(config) {
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
-      storageKey: `capo-v2-auth-${PROJECT_REF}`,
+      storageKey: authStorageKey(),
     },
   });
 }
 export function offlineSession(storage) {
   try {
-    const session = JSON.parse(storage.getItem(`capo-v2-auth-${PROJECT_REF}`));
+    const session = JSON.parse(storage.getItem(authStorageKey()));
     return typeof session?.user?.id === "string" ? session : null;
   } catch {
     return null;

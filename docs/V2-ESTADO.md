@@ -68,17 +68,25 @@ Pendientes que impiden dar por terminada la candidata:
 - Probar los permisos de consulta, auditoría y emisión de informes con cuentas reales. Las banderas son independientes por sucursal; la aplicación filtra la emisión y la comprueba con una función de servidor cuando hay red. Quien puede leer datos puede conservarlos fuera de CAPO; no se promete impedir copias externas de datos ya consultados.
 - La candidata limita el tamaño remoto configurable a 1–20 MB por evidencia, con máximo inicial de 30 s y duración configurable de 1–300 s. El servidor valida tamaño y duración declarados y la existencia del objeto privado. Se conserva el límite heredado de la DEMO por separado; un original local superior al techo remoto no se elimina y exige una decisión explícita antes de migrarlo. Falta verificar codecs, duración real y carga en Android físico.
 - Validar la migración con el checklist autorizado de Alejandro cuando esté disponible. La vista previa permite seleccionar entidades, configuración y equivalencias; señala diferencias, exige confirmación y descarga un respaldo previo. No se selecciona nada automáticamente. Las equivalencias incompatibles requieren revisión.
-- La cola y conflictos se preservan por cuenta; el respaldo local habitual contiene datos de negocio y evidencias, no toda la bitácora interna de intentos y resoluciones de sincronización. Falta integrar un respaldo completo de recuperación de esa cola.
+- La cola y los conflictos ahora tienen una copia de recuperación independiente con integridad SHA-256, ligada al proyecto y cuenta. Conserva operaciones y originales, rechaza otra identidad o cambios incompatibles y no restaura permisos ni sesiones. Falta repetir su aceptación contra el servidor real.
 - Auditoría de dependencias informa siete avisos preexistentes (cinco moderados y dos altos, vinculados a la cadena de ExcelJS). No se hicieron actualizaciones incompatibles a ciegas; deben resolverse/evaluarse antes de producción.
 
 No hay autorización ni condiciones verificadas para sustituir la DEMO publicada.
 
 ## Pruebas realizadas el 12/12/2026
 
-- `npm test`: **57/57** aprobadas: las 42 anteriores más 15 pruebas nuevas de Auth, permisos, RLS, Storage, administración, sincronización, conflictos, migración y persistencia. Las políticas se ejecutan en Postgres embebido; Auth y red se simulan donde se requiere proveedor.
+- `npm test`: **64/64** aprobadas: las 42 anteriores más 22 pruebas nuevas de Auth, permisos, RLS, Storage, administración, sincronización, conflictos, migración y persistencia. Las políticas se ejecutan en Postgres embebido; Auth y red se simulan donde se requiere proveedor.
 - `npm run test:v2:e2e`: pruebas de navegador con HTTP/WebSocket interceptados, clave y usuarios sintéticos. Comprueban acceso sin registro, errores de credenciales, recuperación, persistencia de sesión, cierre, cuenta limpia sin abrir la base DEMO y navegación de Dirección. No envían solicitudes al Supabase real.
 - `npm run build` y `npm run build:v2`: compilaciones separadas.
 - Regresión completa de navegador: **34/34** aprobadas. Se corrigió una espera inestable de la prueba del menú móvil antes de la ejecución final. Los seis PDFs de prueba mantienen notas, evidencias y firmas y no contienen URL del origen, usuario de GitHub ni rutas técnicas; también pasan las comprobaciones de identidad/iconos de la PWA.
 - Acceso multiusuario en navegador: **2/2** aprobadas con proveedor simulado. Verificación contra Supabase real: **pendiente**, no ejecutada.
 
 Para abrir el esqueleto local: `npm ci` y `npm run dev:v2`, luego `http://127.0.0.1:4174/`. Sin configuración publicable verificada se muestra «Configuración de acceso pendiente». Esta pantalla no equivale a una candidata conectada para aceptación. No se publicó un enlace 2.0 ni se modificó la publicación de la DEMO.
+
+## Continuidad de propiedad y última comprobación de acceso
+
+La comprobación más reciente de `supabase-capo` informa `not_logged_in`. El endpoint del proyecto en solo lectura respondió HTTP 401 a la inicialización sin credenciales; no se obtuvo una sesión autenticada ni se pidió otro consentimiento. La configuración local tampoco tiene un cliente OAuth estático. Faltan confirmar la selección exclusiva de CAPO, finalizar el consentimiento y completar el retorno/canje en Codex. No se ampliaron permisos ni se usaron las conexiones de Aren.
+
+La posible transferencia del mismo proyecto a la organización de la empresa está contemplada en [TRANSFERENCIA-CAPO.md](TRANSFERENCIA-CAPO.md). Se centralizó su identidad pública sin depender de la organización; los nombres de las bases locales y la clave de sesión permanecen iguales. Las pruebas sintéticas verifican continuidad de la cola, rechazo de otra URL y preservación de permisos actuales. No se ejecutó ninguna transferencia.
+
+Respaldo previo de esta etapa: `E:\Proyectos\capo-auditorias-demo-respaldo-transferencia-20261212-141725`.
