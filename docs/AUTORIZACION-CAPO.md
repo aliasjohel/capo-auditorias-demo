@@ -4,6 +4,8 @@ Verificado el 12/12/2026. Procedimiento preparado; autorización pendiente. No s
 
 ## Valores confirmados para la aplicación propia (actualización)
 
+Actualización del usuario: Alejandro ya creó y guardó la aplicación con esta configuración. El Client ID y Client Secret aún no se introdujeron localmente. Seguir [CONFIGURAR-CAPO-MCP-LOCAL.md](CONFIGURAR-CAPO-MCP-LOCAL.md) y el asistente privado preparado; no enviar secretos por chat/WhatsApp. Paso SQL 01 completado y verificado, fecha UTC `2026-12-12 19:32:15.981555+00`; paso 02 aún no ejecutado. No repetir migraciones anteriores. Los párrafos anteriores a esta actualización que dicen «no se creó» describen el estado histórico.
+
 El usuario confirma que Alejandro ve las dos opciones de aprobación y la selección de proyectos. Se verificó Codex CLI **0.177.1**: la ayuda local admite cliente preinscrito, secreto de cliente y login `--no-browser`. [OpenAI documenta registro estático y callback por servidor](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration-and-callbacks). Compatibilidad del mecanismo confirmada; el canje real sigue pendiente hasta crear/configurar la aplicación y completar un intento.
 
 Usar estos campos:
