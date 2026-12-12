@@ -1,5 +1,7 @@
 # Autorización de CAPO por Alejandro, incluso a distancia
 
+**Enfoque vigente solicitado por el usuario: evaluar y adoptar PAT propio restringido a CAPO, en lugar de continuar OAuth.** Ver [PAT-CAPO-VIABILIDAD.md](PAT-CAPO-VIABILIDAD.md). El asistente de Client ID/Client Secret descrito abajo corresponde al enfoque anterior; no introducir un PAT allí. La aplicación OAuth existente queda sin cambios. La configuración real tampoco se modificó durante la evaluación.
+
 Verificado el 12/12/2026. Procedimiento preparado; autorización pendiente. No se creó una aplicación OAuth estática ni se realizaron cambios en Supabase.
 
 ## Valores confirmados para la aplicación propia (actualización)
