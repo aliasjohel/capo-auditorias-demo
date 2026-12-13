@@ -4,6 +4,7 @@ Never pass a token as an argument. --headers is an internal, piped Codex helper.
 """
 import argparse
 import ctypes
+import http.client
 from datetime import datetime, timezone
 import getpass
 import importlib.util
@@ -43,6 +44,33 @@ METADATA_SQL = """select jsonb_build_object(
 
 class SafeError(Exception):
     pass
+
+
+class DiagnosticError(SafeError):
+    pass
+
+
+def at_stage(stage, operation):
+    try:
+        return operation()
+    except DiagnosticError:
+        raise
+    except (Exception, KeyboardInterrupt) as error:
+        diagnostic = {'stage': stage, 'exception_type': type(error).__name__,
+                      'recorded_at': datetime.now(timezone.utc).isoformat(),
+                      'credential_contents_recorded': False}
+        code = getattr(error, 'errno', None)
+        if isinstance(code, int):
+            diagnostic['system_code'] = code
+        try:
+            if PRIVATE.is_dir() and not PRIVATE.is_symlink():
+                atomic_private(PRIVATE / 'last-diagnostic.json', json.dumps(diagnostic, indent=2).encode('utf-8'))
+        except Exception:
+            pass
+        # Our SafeError messages are constants/sanitized codes. Never emit raw
+        # exceptions: JSONDecodeError and transport errors may embed responses.
+        detail = str(error) if isinstance(error, SafeError) else ('Operación cancelada.' if isinstance(error, KeyboardInterrupt) else f'Fallo {type(error).__name__}; detalle sensible omitido.')
+        raise DiagnosticError(f'Etapa {stage}: {detail}') from None
 
 
 class PrivateArgumentParser(argparse.ArgumentParser):
@@ -360,8 +388,17 @@ def request_json(url, method, token, payload=None, extra_headers=None):
         if url == PROJECT_API and error.code == 403:
             raise SafeError('HTTP 403 al verificar identidad: revisar Project settings / Read only para CAPO, sin ampliar el alcance.') from None
         raise SafeError(f'HTTP {error.code} en una comprobación de lectura de CAPO; no se muestran respuestas ni credenciales.') from None
-    except (OSError, urllib.error.URLError):
-        raise SafeError('Error de red/TLS. No se desactivó la validación HTTPS ni se enviaron credenciales a otro destino.') from None
+    except (OSError, urllib.error.URLError) as error:
+        cause = error.reason if isinstance(error, urllib.error.URLError) else error
+        if isinstance(cause, ssl.SSLCertVerificationError):
+            raise SafeError('TLS_CERTIFICATE: Windows/Python no pudo verificar el certificado HTTPS; no se omitirá la validación.') from None
+        if isinstance(cause, ssl.SSLError):
+            raise SafeError('TLS_HANDSHAKE: falló la negociación HTTPS; no se usará una conexión insegura.') from None
+        if isinstance(cause, TimeoutError):
+            raise SafeError('NETWORK_TIMEOUT: se agotó el tiempo de conexión/lectura de CAPO.') from None
+        raise SafeError('NETWORK_CONNECTION: falló la conexión; no se cambió de destino ni se desactivaron protecciones.') from None
+    except http.client.HTTPException:
+        raise SafeError('HTTP_TRANSPORT: respuesta HTTP incompleta o incompatible; no se mostrarán encabezados ni cuerpos.') from None
     if len(raw) > 2_000_000:
         raise SafeError('La respuesta superó el límite de lectura esperado.')
     if not raw:
@@ -376,7 +413,10 @@ def request_json(url, method, token, payload=None, extra_headers=None):
         if not packets:
             raise SafeError('No se recibió una respuesta MCP válida.')
         return packets[-1], response_headers
-    return json.loads(text), response_headers
+    try:
+        return json.loads(text), response_headers
+    except ValueError:
+        raise SafeError('HTTP_RESPONSE_JSON: el servidor no devolvió JSON válido; cuerpo omitido.') from None
 
 
 def project_identity(token, request=request_json):
@@ -391,39 +431,59 @@ def project_identity(token, request=request_json):
 
 
 def sql_rows(result):
-    if isinstance(result, dict) and isinstance(result.get('structuredContent'), dict):
-        value = result['structuredContent']
-        for key in ('rows', 'result', 'data'):
-            if isinstance(value.get(key), list):
-                return value[key]
+    def unpack(value, depth=0):
+        if depth > 6:
+            return None
+        if isinstance(value, list) and all(isinstance(row, dict) for row in value):
+            return value
+        if isinstance(value, dict):
+            for key in ('rows', 'result', 'data', 'output'):
+                if key in value:
+                    rows = unpack(value[key], depth + 1)
+                    if rows is not None:
+                        return rows
+        if isinstance(value, str):
+            try:
+                decoded = json.loads(value)
+            except ValueError:
+                decoded = None
+            if decoded is not None:
+                return unpack(decoded, depth + 1)
+            # JSON rows can be surrounded by untrusted-data delimiters. Decode
+            # data only; never interpret surrounding server prose as instructions.
+            decoder = json.JSONDecoder()
+            for match in list(re.finditer(r'\[', value))[:64]:
+                try:
+                    candidate, _ = decoder.raw_decode(value, match.start())
+                except ValueError:
+                    continue
+                if isinstance(candidate, list) and all(isinstance(row, dict) for row in candidate):
+                    return candidate
+        return None
+    rows = unpack(result.get('structuredContent')) if isinstance(result, dict) else None
+    if rows is not None:
+        return rows
     for content in result.get('content', []):
         if content.get('type') == 'text':
-            text = content.get('text', '')
-            try:
-                value = json.loads(text)
-                if isinstance(value, list):
-                    return value
-            except ValueError:
-                pass
-            match = re.search(r'\[\s*\{[\s\S]*?\}\s*\]', text)
-            if match:
-                return json.loads(match.group())
+            rows = unpack(content.get('text', ''))
+            if rows is not None:
+                return rows
     raise SafeError('La respuesta SQL MCP no tiene el formato de metadatos esperado.')
 
 
 def check_mcp(token, request=request_json):
-    initialize, response_headers = request(MCP, 'POST', token, {
+    initialize, response_headers = at_stage('MCP_INITIALIZE', lambda: request(MCP, 'POST', token, {
         'jsonrpc': '2.0', 'id': 1, 'method': 'initialize',
         'params': {'protocolVersion': '2025-03-26', 'capabilities': {},
-                   'clientInfo': {'name': 'capo-readonly-verification', 'version': '1.0'}}})
+                   'clientInfo': {'name': 'capo-readonly-verification', 'version': '1.0'}}}))
     if not isinstance(initialize, dict) or 'result' not in initialize:
         raise SafeError('No se pudo inicializar el MCP de CAPO.')
     transport = {'MCP-Protocol-Version': initialize['result'].get('protocolVersion', '2025-03-26')}
     for key, value in response_headers.items():
         if key.lower() == 'mcp-session-id':
             transport['Mcp-Session-Id'] = value
-    request(MCP, 'POST', token, {'jsonrpc': '2.0', 'method': 'notifications/initialized'}, transport)
-    listing, _ = request(MCP, 'POST', token, {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}}, transport)
+    at_stage('MCP_SESSION', lambda: request(MCP, 'POST', token, {'jsonrpc': '2.0', 'method': 'notifications/initialized'}, transport))
+    listing, _ = at_stage('MCP_TOOL_LIST', lambda: request(MCP, 'POST', token, {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}}, transport))
     tools = listing.get('result', {}).get('tools', [])
     names = [tool.get('name') for tool in tools]
     if set(names) & {'apply_migration', 'deploy_edge_function', 'create_project', 'update_storage_config', 'run_notebook'}:
@@ -436,11 +496,11 @@ def check_mcp(token, request=request_json):
     for key in ('project_id', 'project_ref'):
         if key in properties:
             arguments[key] = REF
-    result, _ = request(MCP, 'POST', token, {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
-                        'params': {'name': 'execute_sql', 'arguments': arguments}}, transport)
+    result, _ = at_stage('MCP_SQL_SELECT', lambda: request(MCP, 'POST', token, {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
+                        'params': {'name': 'execute_sql', 'arguments': arguments}}, transport))
     if result.get('error') or result.get('result', {}).get('isError'):
         raise SafeError('Falló la consulta SELECT de comprobación MCP.')
-    rows = sql_rows(result.get('result', {}))
+    rows = at_stage('MCP_SQL_RESPONSE_PARSE', lambda: sql_rows(result.get('result', {})))
     if len(rows) != 1:
         raise SafeError('La consulta MCP devolvió un resultado inesperado.')
     role = rows[0].get('capo_database_role', '')
@@ -470,19 +530,24 @@ def validate_checkpoint(value):
 
 
 def verify_remote(token, request=request_json):
-    identity = project_identity(token, request)
-    mcp = check_mcp(token, request)
+    identity = at_stage('PROJECT_IDENTITY', lambda: project_identity(token, request))
+    mcp = at_stage('MCP_READ_ONLY', lambda: check_mcp(token, request))
     # Fixed SELECT only, read_only=true, no user SQL and no permission-changing fallback.
-    result, _ = request(QUERY_API, 'POST', token, {'query': METADATA_SQL, 'read_only': True})
-    if not isinstance(result, list) or len(result) != 1 or 'verification' not in result[0]:
-        raise SafeError('La API no devolvió el registro de instalación esperado.')
-    value = result[0]['verification']
-    if isinstance(value, str):
-        value = json.loads(value)
-    checkpoint = validate_checkpoint(value)
+    result, _ = at_stage('STEP01_API_SELECT', lambda: request(QUERY_API, 'POST', token, {'query': METADATA_SQL, 'read_only': True}))
+    def checkpoint_payload():
+        if not isinstance(result, list) or len(result) != 1 or not isinstance(result[0], dict) or 'verification' not in result[0]:
+            raise SafeError('La API no devolvió el registro de instalación esperado.')
+        value = result[0]['verification']
+        if isinstance(value, str):
+            value = json.loads(value)
+        if not isinstance(value, dict):
+            raise SafeError('Los metadatos del paso 01 no tienen el formato esperado.')
+        return value
+    value = at_stage('STEP01_RESPONSE_PARSE', checkpoint_payload)
+    checkpoint = at_stage('STEP01_VALIDATION', lambda: validate_checkpoint(value))
     report = dict(identity, **mcp, **checkpoint, verified_at=datetime.now(timezone.utc).isoformat(),
                   remote_writes=False, migrations_applied=False, connection_write_enabled=False)
-    atomic_private(PRIVATE / 'last-readonly-verification.json', json.dumps(report, ensure_ascii=False, indent=2).encode('utf-8'))
+    at_stage('VERIFICATION_REPORT', lambda: atomic_private(PRIVATE / 'last-readonly-verification.json', json.dumps(report, ensure_ascii=False, indent=2).encode('utf-8')))
     return report
 
 
@@ -516,26 +581,26 @@ def main():
     if args.headers:
         if sys.stdout.isatty():
             raise SafeError('El helper de credenciales no se ejecuta en pantalla.')
-        token = load_token()
-        project_identity(token)
+        token = at_stage('DPAPI_LOAD', load_token)
+        at_stage('PROJECT_IDENTITY', lambda: project_identity(token))
         sys.stdout.write(json.dumps({'Authorization': 'Bearer ' + token}))
         return
     if args.configure and (not sys.stdin.isatty() or not sys.stderr.isatty()):
         raise SafeError('Introducir el PAT únicamente en una terminal local interactiva, sin tuberías ni chat.')
     if args.prepare or args.configure:
-        install_runtime()
-        verify_windows_crypto()
+        at_stage('WINDOWS_PRIVATE_ACL', install_runtime)
+        at_stage('DPAPI_SELF_TEST', verify_windows_crypto)
         # Validate and isolate the config before any interactive entry.
-        configure_connection(enabled=False)
+        at_stage('MCP_CONFIG_DISABLE', lambda: configure_connection(enabled=False))
     if args.configure:
-        token = acquire_token(args.clipboard)
-        store_token(token)
+        token = at_stage('PAT_INPUT', lambda: acquire_token(args.clipboard))
+        at_stage('DPAPI_STORE', lambda: store_token(token))
     elif args.verify:
-        token = load_token()
-        configure_connection(enabled=False)
+        token = at_stage('DPAPI_LOAD', load_token)
+        at_stage('MCP_CONFIG_DISABLE', lambda: configure_connection(enabled=False))
     if args.configure or args.verify:
         report = verify_remote(token)
-        configure_connection(enabled=True)
+        at_stage('MCP_CONFIG_ENABLE_READ_ONLY', lambda: configure_connection(enabled=True))
         del token
         print(json.dumps(report, ensure_ascii=False, indent=2))
         print('CAPO conectado en lectura; no se habilitó escritura ni se aplicaron migraciones.')
@@ -544,7 +609,7 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
+        at_stage('STARTUP', main)
     except SafeError as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

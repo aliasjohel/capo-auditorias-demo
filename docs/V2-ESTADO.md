@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — candidata local, pendiente de integración real
 
+Actualización de acceso: el PAT propio de desarrollo restringido a CAPO ya está cifrado con DPAPI y se verificó realmente desde Windows PowerShell 5.1: Management API, ref/organización, autenticación MCP en lectura y registro íntegro del paso 01. Cinco tablas con RLS y conteos cero. Solo se habilitó `supabase-capo` en lectura; no hubo migraciones remotas realizadas por el agente. El usuario había ejecutado 01 manualmente; 02 sigue pendiente. [Acta de acceso y diagnósticos](PAT-CAPO-USO-LOCAL.md). OAuth ya no bloquea el desarrollo. Las afirmaciones anteriores sobre falta de acceso son históricas; la sincronización multiusuario real y su seguridad de aplicación continúan pendientes.
+
 Fecha: 12 de diciembre de 2026. Rama: `develop/v2-multiusuario`.
 
 Respaldo previo local: `E:\Proyectos\capo-auditorias-demo-respaldo-v2-20261212-130423`, incluidos los archivos fuente y el historial Git, sin dependencias ni artefactos de prueba.

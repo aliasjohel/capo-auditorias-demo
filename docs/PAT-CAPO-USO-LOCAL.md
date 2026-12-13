@@ -1,5 +1,36 @@
 # PAT CAPO-desarrollo: entrada privada y aceptación de solo lectura
 
+## Estado vigente: conexión real verificada
+
+El **12/12/2026 a las 22:17, hora de Buenos Aires**, se reutilizó el PAT ya cifrado y se completó la verificación real desde Windows PowerShell 5.1. No se volvió a pedir el secreto ni se leyó el portapapeles. Quedó **supabase-capo habilitado exclusivamente en lectura**.
+
+| Comprobación real | Resultado |
+| --- | --- |
+| DPAPI | PAT existente descifrado correctamente en memoria |
+| Management API / HTTPS | Peticiones completadas; identidad verificada |
+| Proyecto | CAPO auditorias, pvbrrjaceohzievqhqjp, sa-east-1 |
+| Organización | htwovomlnqzstbedmrsr, coincidente con la de Alejandro registrada |
+| MCP | Autenticado; initialize, tools/list y SELECT correctos |
+| Contexto SQL MCP | supabase_read_only_user; transaction_read_only=on |
+| Herramientas de escritura | No expuestas por la conexión |
+| Paso 01 | Ref, huella y fecha 2026-12-12 19:32:15.981555+00 coincidentes |
+| Datos/RLS | Cinco tablas con RLS; members/records/operations/activity a cero |
+| Escrituras o migraciones remotas | Ninguna |
+
+La causa exacta del último error estaba en `sql_rows`: MCP devolvía un contenido textual que era JSON con un campo `result` de tipo string, y ese string contenía las filas JSON delimitadas como datos no confiables. El lector anterior admitía filas directas y prosa, pero no ese contenedor: su regex tomaba JSON escapado y terminaba en **JSONDecodeError**, que el manejador genérico ocultaba. El portapapeles y el almacenamiento DPAPI ya habían funcionado. No se observó un bloqueo de API, TLS o autenticación en estas comprobaciones; no se cambió el antivirus ni se omitieron certificados.
+
+Se corrigió el lector con desempaquetado limitado de estructuras conocidas y decodificación JSON de datos, sin ejecutar la prosa/instrucciones que rodean los resultados. El runtime privado instalado también se actualizó y se repitió la aceptación completa con éxito. El resumen real está fuera de Git en `%LOCALAPPDATA%\CAPO-Codex\last-readonly-verification.json`; no contiene el PAT. Los apartados de captura siguientes sirven para reinstalación/rotación, **no hace falta volver a introducirlo ahora**.
+
+### Diagnósticos específicos
+
+Se incorporó identificación de etapas: `WINDOWS_PRIVATE_ACL`, `DPAPI_SELF_TEST`, `PAT_INPUT`, `DPAPI_STORE`, `DPAPI_LOAD`, `PROJECT_IDENTITY`, `MCP_INITIALIZE`, `MCP_SESSION`, `MCP_TOOL_LIST`, `MCP_SQL_SELECT`, `MCP_SQL_RESPONSE_PARSE`, `MCP_READ_ONLY`, `STEP01_API_SELECT`, `STEP01_RESPONSE_PARSE`, `STEP01_VALIDATION` y habilitación local de lectura. Un error anidado conserva la etapa más específica.
+
+Los problemas de transporte distinguen `TLS_CERTIFICATE`, `TLS_HANDSHAKE`, `NETWORK_TIMEOUT`, `NETWORK_CONNECTION`, `HTTP_TRANSPORT` y `HTTP_RESPONSE_JSON`, además de códigos HTTP. No se imprime la excepción cruda ni el cuerpo del servidor. `%LOCALAPPDATA%\CAPO-Codex\last-diagnostic.json`, cuando hay un fallo, contiene etapa, tipo de excepción, fecha y código numérico opcional; nunca token, encabezados, cuerpo, argumentos o variables. Un fallo antiguo puede permanecer como diagnóstico histórico: el resumen de verificación exitosa más reciente tiene su propia fecha.
+
+Pruebas vigentes: **27/27 desde Windows PowerShell 5.1**, incluidos contenedor MCP real reproducido con datos sintéticos, JSON anidado, errores de formato SQL/etapa, diagnóstico TLS sin contenido sensible y aislamiento de todas las pruebas respecto de la credencial real. Además se completaron las comprobaciones reales indicadas arriba. Se mantienen el proyecto fijo, las guardas de organización, la lectura y la integridad del paso 01. Paso 02 sigue pendiente; no se habilitó escritura.
+
+---
+
 Estado inicial: el usuario generó el PAT desde su cuenta, limitado exclusivamente a `pvbrrjaceohzievqhqjp`, con caducidad declarada de 90 días y permisos de desarrollo. El valor no se entregó al asistente. Se preparó únicamente `supabase-capo`, deshabilitado hasta completar la verificación. No se ejecutaron migraciones ni escrituras remotas; paso 01 completado, paso 02 pendiente. Las demás conexiones se conservaron mediante comparación del TOML antes/después.
 
 ## Corrección de permisos Windows — 12/12/2026

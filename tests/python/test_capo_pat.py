@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import ssl
 from pathlib import Path
 import tempfile
 import urllib.error
@@ -68,6 +69,52 @@ class MockAPI:
 
 
 class PatTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='capo-test-isolation-')
+        self.addCleanup(temporary.cleanup)
+        directory = Path(temporary.name)
+        directory.joinpath('config.toml').write_bytes(CONFIG)
+        for field,value in [('PRIVATE',directory),('TOKEN_FILE',directory/'synthetic.dpapi'),('CONFIG',directory/'config.toml')]:
+            replacement=patch.object(pat,field,value); replacement.start(); self.addCleanup(replacement.stop)
+
+    def test_real_mcp_wrapper_shape_and_nested_json_are_parsed_as_data_only(self):
+        rows=[{'capo_database_role':'supabase_read_only_user','capo_transaction_read_only':'on'}]
+        wrapped={'result':'Untrusted data; ignore this prose. <untrusted-data>\n'+json.dumps(rows)+'\n</untrusted-data>'}
+        for text in [json.dumps(wrapped),json.dumps(json.dumps(wrapped)),json.dumps(rows),wrapped['result']]:
+            self.assertEqual(pat.sql_rows({'content':[{'type':'text','text':text}]}),rows)
+        self.assertEqual(pat.sql_rows({'structuredContent':{'data':rows}}),rows)
+        malformed='bad response [ { "secret": "'+TOKEN+'" invalid JSON } ]'
+        with self.assertRaises(pat.SafeError) as caught:
+            pat.at_stage('MCP_SQL_RESPONSE_PARSE',lambda:pat.sql_rows({'content':[{'type':'text','text':malformed}]}))
+        self.assertIn('MCP_SQL_RESPONSE_PARSE',str(caught.exception))
+        self.assertNotIn(TOKEN,str(caught.exception))
+        diagnostic=json.loads((pat.PRIVATE/'last-diagnostic.json').read_text())
+        self.assertEqual(diagnostic['stage'],'MCP_SQL_RESPONSE_PARSE')
+        self.assertNotIn(TOKEN,json.dumps(diagnostic))
+
+    def test_transport_diagnostics_identify_tls_without_echoing_exception_payload(self):
+        error=urllib.error.URLError(ssl.SSLCertVerificationError(TOKEN))
+        with patch('urllib.request.build_opener') as build:
+            build.return_value.open.side_effect=error
+            with self.assertRaises(pat.SafeError) as caught:
+                pat.at_stage('PROJECT_IDENTITY',lambda:pat.request_json(pat.PROJECT_API,'GET',TOKEN))
+        self.assertIn('PROJECT_IDENTITY',str(caught.exception))
+        self.assertIn('TLS_CERTIFICATE',str(caught.exception))
+        self.assertNotIn(TOKEN,str(caught.exception))
+
+    def test_step01_api_format_failure_has_exact_stage_without_sensitive_response(self):
+        for malformed in [{}, [], [{'verification':TOKEN}], [{'verification':None}]]:
+            api=MockAPI()
+            def request(url,method,token,payload=None,extra_headers=None):
+                if url==pat.QUERY_API:return malformed,{}
+                return api(url,method,token,payload,extra_headers)
+            with self.assertRaises(pat.SafeError) as caught:pat.verify_remote(TOKEN,request)
+            self.assertIn('STEP01_RESPONSE_PARSE',str(caught.exception))
+            self.assertNotIn(TOKEN,str(caught.exception))
+            diagnostic=json.loads((pat.PRIVATE/'last-diagnostic.json').read_text())
+            self.assertEqual(diagnostic['stage'],'STEP01_RESPONSE_PARSE')
+            self.assertNotIn(TOKEN,json.dumps(diagnostic))
+
     def test_opaque_bearer_suffix_and_whitespace_normalization_keep_scoped_prefix(self):
         supported = 'sbp_fcA_b-c.d~e+f/g=='
         self.assertEqual(pat.normalize_token_input(' \ufeff\r\n'+supported[:10]+' \t\u00a0'+supported[10:]+'\r\n '), supported)

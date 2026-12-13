@@ -1,5 +1,7 @@
 # Decisión de conexión: PAT restringido a CAPO
 
+**Aceptación real completada:** se reutilizó el PAT cifrado, se verificaron identidad, organización, MCP de lectura y paso 01 desde Windows PowerShell 5.1. `supabase-capo` está habilitada solo para lectura. [Resultados, corrección del parser y diagnósticos](PAT-CAPO-USO-LOCAL.md). No se aplicaron migraciones ni se habilitó escritura; los estados pendientes de abajo corresponden a la evaluación previa.
+
 **Actualización:** el usuario ya generó CAPO-desarrollo (proyecto exclusivo y caducidad declarada de 90 días). El [asistente PAT cifrado y la verificación de lectura](PAT-CAPO-USO-LOCAL.md) están implementados. La configuración local de CAPO está preparada/deshabilitada hasta su entrada privada; el token real no fue recibido ni verificado todavía. Las instrucciones de preparación de abajo describen la evaluación anterior.
 
 Evaluación del 12/12/2026. No se creó ni recibió un token; no se modificó la configuración activa ni se ejecutaron operaciones remotas. Paso SQL 01 confirmado; paso 02 pendiente. No repetir 01 ni ejecutar el esquema completo mediante db push sin reconciliar el avance manual.
