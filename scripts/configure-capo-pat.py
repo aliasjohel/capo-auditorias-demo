@@ -3,6 +3,7 @@
 Never pass a token as an argument. --headers is an internal, piped Codex helper.
 """
 import argparse
+import ctypes
 from datetime import datetime, timezone
 import getpass
 import importlib.util
@@ -14,9 +15,11 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.request
+import warnings
 
 REF = 'pvbrrjaceohzievqhqjp'
 ORG = 'htwovomlnqzstbedmrsr'
@@ -42,6 +45,12 @@ class SafeError(Exception):
     pass
 
 
+class PrivateArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse's default echoes unknown arguments, which might be credentials.
+        raise SafeError('Argumentos no admitidos. No colocar credenciales en el comando; usar la entrada privada o --configure --clipboard.')
+
+
 def backend():
     here = Path(__file__).resolve().parent
     source = here / 'capo_config_private.py'
@@ -55,8 +64,103 @@ def backend():
 
 def validate_token(token):
     # Prefix rejects legacy/global PAT format, but project scope is confirmed in Dashboard.
-    if not re.fullmatch(r'sbp_fc[A-Za-z0-9_.=\-]{20,8192}', token):
-        raise SafeError('Se requiere el PAT restringido sbp_fc…; no un token Legacy, Client Secret o clave API.')
+    if not token:
+        raise SafeError('La entrada quedó vacía. Usar --configure --clipboard para evitar el pegado en la consola.')
+    if not token.startswith('sbp_fc'):
+        raise SafeError('La entrada no tiene el prefijo oficial sbp_fc de un PAT restringido. No se mostrará su contenido.')
+    # Supabase documents the prefix, not a fixed suffix length/encoding. Accept
+    # opaque Bearer syntax (RFC 6750), not the previous guessed alphabet/length.
+    if len(token) > 8192 or not re.fullmatch(r'sbp_fc[A-Za-z0-9._~+/\-]+=*', token) or token[6:] in ('.', '..', '...'):
+        raise SafeError('El formato recibido está incompleto o contiene caracteres incompatibles. Usar --configure --clipboard; no enviar el valor por chat.')
+
+
+def normalize_token_input(raw):
+    if not isinstance(raw, str):
+        raise SafeError('No se recibió texto de credencial.')
+    if '\x16' in raw:
+        raise SafeError('La consola capturó Ctrl+V como carácter de control, no como pegado. Usar --configure --clipboard.')
+    # Whitespace from wrapping/copying is not part of an opaque Bearer token.
+    # Do not remove quotes, labels, punctuation or other invisible characters.
+    token = ''.join(c for c in raw if not c.isspace()).strip('\ufeff')
+    if len(re.findall(r'(?:^|\s)sbp_fc', raw)) > 1:
+        raise SafeError('La entrada parece contener más de una credencial; copiar solamente el PAT de CAPO.')
+    validate_token(token)
+    return token
+
+
+def read_clipboard_text(api=None):
+    """Read Unicode text and empty the current clipboard while holding its lock.
+
+    Nothing is emitted to stdout, written to disk, passed in argv or put in env.
+    Clipboard history/cloud copies are outside EmptyClipboard's guarantees.
+    """
+    if api is None:
+        if os.name != 'nt':
+            raise SafeError('El modo portapapeles requiere Windows.')
+        user = ctypes.WinDLL('user32', use_last_error=True)
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    else:
+        user, kernel = api
+    signatures = [
+        (user.OpenClipboard, [ctypes.c_void_p], ctypes.c_int),
+        (user.CloseClipboard, [], ctypes.c_int),
+        (user.IsClipboardFormatAvailable, [ctypes.c_uint], ctypes.c_int),
+        (user.GetClipboardData, [ctypes.c_uint], ctypes.c_void_p),
+        (user.EmptyClipboard, [], ctypes.c_int),
+        (kernel.GlobalSize, [ctypes.c_void_p], ctypes.c_size_t),
+        (kernel.GlobalLock, [ctypes.c_void_p], ctypes.c_void_p),
+        (kernel.GlobalUnlock, [ctypes.c_void_p], ctypes.c_int),
+    ]
+    for function, arguments, result in signatures:
+        function.argtypes, function.restype = arguments, result
+    for attempt in range(10):
+        if user.OpenClipboard(None):
+            break
+        if attempt == 9:
+            raise SafeError('El portapapeles está ocupado; no se leyó ni guardó ninguna credencial.')
+        time.sleep(0.05)
+    should_clear = False
+    try:
+        if not user.IsClipboardFormatAvailable(13):  # CF_UNICODETEXT
+            raise SafeError('El portapapeles no contiene texto. Copiar el PAT existente cuando aparezca la indicación.')
+        handle = user.GetClipboardData(13)
+        if not handle:
+            raise SafeError('Windows no permitió leer texto del portapapeles.')
+        should_clear = True
+        size = kernel.GlobalSize(handle)
+        if size < 2 or size > 65536 or size % 2:
+            raise SafeError('El contenido del portapapeles no tiene el tamaño esperado para una credencial.')
+        pointer = kernel.GlobalLock(handle)
+        if not pointer:
+            raise SafeError('No se pudo bloquear la memoria del portapapeles.')
+        try:
+            text = ctypes.wstring_at(pointer, size // ctypes.sizeof(ctypes.c_wchar))
+            if '\0' not in text:
+                raise SafeError('El texto del portapapeles está incompleto.')
+            return text.split('\0', 1)[0]
+        finally:
+            kernel.GlobalUnlock(handle)
+    finally:
+        cleared = user.EmptyClipboard() if should_clear else True
+        closed = user.CloseClipboard()
+        if not cleared or not closed:
+            raise SafeError('No se pudo completar la limpieza del portapapeles; no se continuará con la credencial.')
+
+
+def acquire_token(from_clipboard=False):
+    if from_clipboard:
+        input('Copiá ahora el PAT existente desde su fuente segura; volvé aquí y presioná Enter SIN pegarlo: ')
+        raw = read_clipboard_text()
+        print('Portapapeles actual leído y vaciado; la credencial no se muestra.')
+    else:
+        try:
+            # Refuse getpass's fallback that might echo or read a pipeline.
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', getpass.GetPassWarning)
+                raw = getpass.getpass('PAT CAPO-desarrollo (oculto; si Ctrl+V falla, usar --clipboard): ')
+        except getpass.GetPassWarning:
+            raise SafeError('La consola no ofrece entrada oculta segura. Usar --configure --clipboard en una terminal local.') from None
+    return normalize_token_input(raw)
 
 
 def powershell_private(command, extra_env):
@@ -391,14 +495,17 @@ def summary():
 
 
 def main():
-    parser = argparse.ArgumentParser(description='CAPO PAT: entrada privada, cifrado Windows y verificación de lectura.')
+    parser = PrivateArgumentParser(description='CAPO PAT: entrada privada, cifrado Windows y verificación de lectura.')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--prepare', action='store_true', help='Instalar helper privado y preparar SOLO CAPO deshabilitado, sin PAT/red')
     mode.add_argument('--configure', action='store_true', help='Pedir PAT oculto en terminal local, cifrarlo y verificar lectura')
     mode.add_argument('--verify', action='store_true', help='Verificar el PAT cifrado mediante consultas de lectura únicamente')
     mode.add_argument('--self-test', action='store_true', help='Comprobar DACL/propietario y DPAPI sin leer PAT, cambiar MCP ni usar red')
     mode.add_argument('--headers', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--clipboard', action='store_true', help='Con --configure: leer el PAT de la memoria del portapapeles y vaciarlo, sin pegar en la consola')
     args = parser.parse_args()
+    if args.clipboard and not args.configure:
+        raise SafeError('--clipboard se utiliza exclusivamente junto con --configure.')
     if args.self_test:
         protect_private_directory(PRIVATE)
         protect_private_directory(PRIVATE)
@@ -421,7 +528,7 @@ def main():
         # Validate and isolate the config before any interactive entry.
         configure_connection(enabled=False)
     if args.configure:
-        token = getpass.getpass('PAT CAPO-desarrollo (oculto, no Client Secret): ')
+        token = acquire_token(args.clipboard)
         store_token(token)
     elif args.verify:
         token = load_token()

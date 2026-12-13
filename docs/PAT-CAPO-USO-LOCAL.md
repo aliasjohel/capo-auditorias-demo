@@ -25,14 +25,26 @@ Esperado: `acl_and_owner_verified=true`, `dpapi_roundtrip_verified=true`, `crede
 Abrí vos mismo una ventana local de PowerShell en esta computadora y ejecutá:
 
 ```powershell
-& 'E:\Proyectos\capo-auditorias-demo\scripts\configurar-capo-pat.cmd' --configure
+& 'E:\Proyectos\capo-auditorias-demo\scripts\configurar-capo-pat.cmd' --configure --clipboard
 ```
 
-El asistente solicita **PAT CAPO-desarrollo** sin eco. Pegalo ahí, no en el comando ni en este chat. No es Client ID, Client Secret, service_role ni clave API. Se rechaza el formato Legacy; el prefijo restringido no prueba por sí solo el alcance, que fue confirmado por vos en el panel. No se pide acceso global ni se prueban proyectos ajenos.
+Esperá la indicación del asistente. **Después** copiá el PAT existente desde su fuente segura, volvé a PowerShell y presioná solamente **Enter**, sin pegarlo. El programa lee directamente la memoria del portapapeles y vacía el portapapeles actual; no lo muestra, no utiliza `Get-Clipboard` por tuberías y no lo escribe en archivos de texto. No copiar de nuevo el comando después de copiar el PAT, porque reemplazaría el contenido. No es Client ID, Client Secret, service_role ni clave API. Se rechaza el formato Legacy; el prefijo restringido no prueba por sí solo el alcance, que fue confirmado por vos en el panel. No se pide acceso global ni se prueban proyectos ajenos.
+
+### Corrección de entrada oculta y formato — 12/12/2026
+
+Se comprobó el código real de `getpass.win_getpass` del Python instalado y se reprodujo con eventos ficticios el caso donde Ctrl+V devuelve `U+0016`, sin pegar texto. Esto explica un posible rechazo, pero no permite afirmar qué recibió la consola del usuario: no se inspeccionó su entrada real. Ahora ese control genera un mensaje específico, sin revelar valores. Si la consola no garantiza entrada oculta, se rechaza el fallback que podría mostrar texto.
+
+Supabase sigue documentando **sbp_fc** como prefijo de los PAT restringidos. La documentación no define una longitud ni alfabeto exacto para el sufijo; se eliminó la conjetura anterior de longitud mínima y alfabeto demasiado estrecho. Se acepta el prefijo obligatorio y sintaxis Bearer ASCII opaca, incluyendo `~`, `+`, `/` y padding final, según [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-2.1). No se admiten credenciales Legacy, etiquetas Bearer pegadas, comillas, caracteres de control, token múltiple o claves API. Se eliminan solo espacios, tabulaciones y saltos accidentales, más BOM exterior; no se inventa un token a partir de valores parciales. [Formato documentado por Supabase](https://supabase.com/docs/guides/platform/personal-access-tokens).
+
+El modo recomendado `--configure --clipboard` usa CF_UNICODETEXT y APIs Win32 con punteros de 64 bits declarados. Copia en memoria con límite de tamaño, desbloquea, vacía y cierra el portapapeles antes de guardar/cifrar. Si falla la lectura o limpieza, no continúa. No accede a otros proyectos y mantiene las mismas guardas de ref/organización/MCP de lectura. El modo `--configure` sin esa opción conserva la entrada oculta para escritura manual y detecta el control Ctrl+V.
+
+**Límite de limpieza:** vaciar el portapapeles actual no garantiza borrar el historial Win+V, elementos fijados ni copias sincronizadas. Si esas funciones estaban activas, eliminar manualmente la entrada del PAT de ese historial; no se borran automáticamente entradas ajenas. No hay forma de garantizar la eliminación en gestores externos de portapapeles. El token permanece necesario en memoria para autenticar y se persiste únicamente cifrado con DPAPI.
+
+Pruebas vigentes: **24/24 desde Windows PowerShell 5.1** con datos sintéticos. Incluyen reproducción real del lector `getpass` con Ctrl+V ficticio, Unicode/limpieza del portapapeles con APIs simuladas y memoria acotada, bloqueos/errores de limpieza, espacios accidentales y sufijo Bearer, rechazo de fallback visible y argumentos que podrían exponer credenciales. También se probó el flujo `--clipboard` con DPAPI y archivos reales de prueba, preservando las demás conexiones y sin PAT en reportes/TOML. No se leyó ni reemplazó el portapapeles interactivo del usuario; la aceptación con su token real sigue pendiente.
 
 El PAT se cifra mediante DPAPI de Windows para tu cuenta y se guarda en `%LOCALAPPDATA%\CAPO-Codex\capo-desarrollo.dpapi`, fuera del repositorio. La carpeta se protege para tu usuario/SYSTEM. No hay copia del PAT en texto plano ni variable global. Se debe volver a introducir si se cambia de computadora o cuenta de Windows; no copiar el cifrado como supuesto token portable. El respaldo previo de config.toml también está cifrado en `%USERPROFILE%\.codex\capo-private-backups\`.
 
-Después de pegarlo, limpiar el portapapeles y su historial si correspondiera. No compartir la pantalla del panel de credenciales ni adjuntar archivos privados al chat. Para recuperar de una interrupción, ejecutar primero el comando sin argumentos para conocer el estado, sin exponer el PAT.
+El modo portapapeles limpia su contenido actual automáticamente; revisar su historial si correspondiera. No compartir la pantalla del panel de credenciales ni adjuntar archivos privados al chat. Para recuperar de una interrupción, ejecutar primero el comando sin argumentos para conocer el estado, sin exponer el PAT.
 
 ## Qué comprueba automáticamente
 
@@ -80,4 +92,4 @@ No se conservan ajustes OAuth dentro de CAPO y la CLI confirmó que no había cr
 
 Referencias API: [identidad del proyecto](https://supabase.com/docs/reference/api/v1-get-project), [consulta SQL y parámetro read_only](https://supabase.com/docs/reference/api/v1-run-a-query). No se ha probado aún el token real porque falta tu entrada privada.
 
-Verificación local vigente: **13 pruebas PAT + 5 de configuración anterior**, todas aprobadas en ambos hosts indicados arriba. Incluyen cifrado/descifrado real DPAPI y ACL en archivos ficticios, reaplicación sobre carpeta protegida, rechazo de destino/organización/contexto incorrectos, preservación de otras conexiones, aceptación completa simulada, fallo que mantiene la conexión deshabilitada, ausencia de credenciales en reportes y errores, y rechazo de entrada no interactiva. No equivalen a una conexión real a CAPO.
+Verificación local vigente: **19 pruebas PAT + 5 de configuración anterior**, todas aprobadas desde Windows PowerShell 5.1; las 18 pruebas previas también se comprobaron desde PowerShell 7. Incluyen cifrado/descifrado real DPAPI y ACL en archivos ficticios, reaplicación sobre carpeta protegida, captura/portapapeles, rechazo de destino/organización/contexto incorrectos, preservación de otras conexiones, aceptación completa simulada, fallo que mantiene la conexión deshabilitada, ausencia de credenciales en reportes y errores, y rechazo de entrada no interactiva. No equivalen a una conexión real a CAPO.

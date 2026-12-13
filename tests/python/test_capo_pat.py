@@ -1,4 +1,5 @@
 import contextlib
+import ctypes
 import copy
 from datetime import datetime
 import importlib.util
@@ -67,6 +68,97 @@ class MockAPI:
 
 
 class PatTests(unittest.TestCase):
+    def test_opaque_bearer_suffix_and_whitespace_normalization_keep_scoped_prefix(self):
+        supported = 'sbp_fcA_b-c.d~e+f/g=='
+        self.assertEqual(pat.normalize_token_input(' \ufeff\r\n'+supported[:10]+' \t\u00a0'+supported[10:]+'\r\n '), supported)
+        pat.validate_token(supported)
+        for wrong in ['sbp_legacy_value', 'sb_secret_value', 'eyJ-jwt-value', 'Bearer '+TOKEN, '"'+TOKEN+'"', TOKEN+'\x00', TOKEN+'\u200b', TOKEN+' '+TOKEN]:
+            with self.assertRaises(pat.SafeError): pat.normalize_token_input(wrong)
+        with self.assertRaisesRegex(pat.SafeError,'Ctrl\\+V'):
+            pat.normalize_token_input('\x16')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows getpass implementation')
+    def test_ctrl_v_reproduced_in_actual_python_windows_getpass_without_console_secret(self):
+        # Exercise CPython's real implementation with synthetic console events.
+        events = iter(['\x16', '\r'])
+        with patch.object(pat.getpass.sys, 'stdin', pat.getpass.sys.__stdin__), patch.object(pat.getpass.msvcrt,'getwch',side_effect=lambda:next(events)), patch.object(pat.getpass.msvcrt,'putwch'):
+            captured = pat.getpass.win_getpass('')
+        self.assertEqual(captured, '\x16')
+        with self.assertRaisesRegex(pat.SafeError,'Ctrl\\+V'):
+            pat.normalize_token_input(captured)
+
+    def test_secure_input_refuses_echo_fallback_and_does_not_log_values(self):
+        with patch('getpass.getpass',side_effect=pat.getpass.GetPassWarning()):
+            with self.assertRaises(pat.SafeError) as caught: pat.acquire_token(False)
+            self.assertNotIn(TOKEN, str(caught.exception))
+        stream=io.StringIO()
+        with patch('sys.argv',['pat','--configure',TOKEN]), contextlib.redirect_stderr(stream):
+            with self.assertRaises(pat.SafeError) as caught: pat.main()
+        self.assertNotIn(TOKEN,str(caught.exception))
+        self.assertNotIn(TOKEN,stream.getvalue())
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows Unicode clipboard API binding')
+    def test_clipboard_native_binding_uses_synthetic_memory_only_and_clears_unlocks_closes(self):
+        class Function:
+            def __init__(self, function): self.function=function
+            def __call__(self,*args): return self.function(*args)
+        class Clipboard:
+            def __init__(self,text):
+                self.buffer=ctypes.create_unicode_buffer(text)
+                self.events=[]
+                self.OpenClipboard=Function(lambda window:self.record('open'))
+                self.CloseClipboard=Function(lambda:self.record('close'))
+                self.IsClipboardFormatAvailable=Function(lambda format:1)
+                self.GetClipboardData=Function(lambda format:123456)
+                self.EmptyClipboard=Function(lambda:self.record('clear'))
+                self.GlobalSize=Function(lambda handle:ctypes.sizeof(self.buffer))
+                self.GlobalLock=Function(lambda handle:ctypes.addressof(self.buffer))
+                self.GlobalUnlock=Function(lambda handle:self.record('unlock'))
+            def record(self,name):self.events.append(name);return 1
+        clipboard=Clipboard(' \r\n'+TOKEN+'\t ')
+        stream=io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            value=pat.read_clipboard_text((clipboard,clipboard))
+            self.assertEqual(pat.normalize_token_input(value),TOKEN)
+        self.assertEqual(clipboard.events,['open','unlock','clear','close'])
+        self.assertNotIn(TOKEN,stream.getvalue())
+        clipboard=Clipboard(TOKEN)
+        clipboard.GlobalSize=Function(lambda handle:9999999)
+        with self.assertRaises(pat.SafeError): pat.read_clipboard_text((clipboard,clipboard))
+        self.assertEqual(clipboard.events,['open','clear','close'])
+        clipboard=Clipboard(TOKEN)
+        clipboard.EmptyClipboard=Function(lambda:0)
+        with self.assertRaises(pat.SafeError): pat.read_clipboard_text((clipboard,clipboard))
+        self.assertIn('close',clipboard.events)
+        clipboard=Clipboard(TOKEN)
+        clipboard.OpenClipboard=Function(lambda window:0)
+        with patch.object(pat.time,'sleep'):
+            with self.assertRaises(pat.SafeError): pat.read_clipboard_text((clipboard,clipboard))
+        self.assertEqual(clipboard.events,[])
+
+    def test_clipboard_option_never_uses_getpass_or_proceeds_when_empty(self):
+        with patch('builtins.input',return_value=''), patch.object(pat,'read_clipboard_text',return_value='\n'+TOKEN+'\n'), patch('getpass.getpass') as prompt, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pat.acquire_token(True),TOKEN)
+            prompt.assert_not_called()
+        with patch('builtins.input',return_value=''), patch.object(pat,'read_clipboard_text',return_value=''), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(pat.SafeError): pat.acquire_token(True)
+
+    @unittest.skipUnless(os.name == 'nt', 'DPAPI Windows integration with synthetic clipboard')
+    def test_clipboard_cli_flow_preserves_other_connections_and_stores_ciphertext_only(self):
+        real_verify=pat.verify_remote
+        with tempfile.TemporaryDirectory(prefix='capo-clipboard-flow-') as directory:
+            private,config=Path(directory)/'private',Path(directory)/'config.toml'
+            config.write_bytes(CONFIG)
+            api=MockAPI(); stream=io.StringIO()
+            with patch.object(pat,'PRIVATE',private), patch.object(pat,'TOKEN_FILE',private/'capo-desarrollo.dpapi'), patch.object(pat,'CONFIG',config), patch('sys.argv',['pat','--configure','--clipboard']), patch('sys.stdin.isatty',return_value=True), patch('sys.stderr.isatty',return_value=True), patch('builtins.input',return_value=''), patch.object(pat,'read_clipboard_text',return_value=' \r\n'+TOKEN+'\u00a0'), patch('getpass.getpass') as hidden, patch.object(pat,'verify_remote',side_effect=lambda token:real_verify(token,api)), contextlib.redirect_stdout(stream):
+                pat.main()
+                hidden.assert_not_called()
+                self.assertEqual(pat.load_token(),TOKEN)
+                self.assertNotIn(TOKEN.encode(),pat.TOKEN_FILE.read_bytes())
+                self.assertNotIn(TOKEN.encode(),config.read_bytes())
+                self.assertNotIn(TOKEN,stream.getvalue())
+                self.assertEqual(pat.backend().without_capo(pat.backend().parse(CONFIG)),pat.backend().without_capo(pat.backend().parse(config.read_bytes())))
+
     @unittest.skipUnless(os.name == 'nt', 'Windows ACL regression')
     def test_existing_private_folder_repeated_under_spanish_winps_preserves_owner_and_ciphertext(self):
         real_run = pat.subprocess.run
