@@ -2,6 +2,24 @@
 
 Estado inicial: el usuario generó el PAT desde su cuenta, limitado exclusivamente a `pvbrrjaceohzievqhqjp`, con caducidad declarada de 90 días y permisos de desarrollo. El valor no se entregó al asistente. Se preparó únicamente `supabase-capo`, deshabilitado hasta completar la verificación. No se ejecutaron migraciones ni escrituras remotas; paso 01 completado, paso 02 pendiente. Las demás conexiones se conservaron mediante comparación del TOML antes/después.
 
+## Corrección de permisos Windows — 12/12/2026
+
+Se reprodujo el fallo informado antes de pedir el PAT. `Set-Acl` fallaba al reaplicar el descriptor a la carpeta CAPO ya protegida: `PrivilegeNotHeldException`, identificando **SeSecurityPrivilege**. El usuario actual era propietario y tenía FullControl; no faltaban permisos ordinarios de escritura. La versión anterior probaba carpetas nuevas y no cubría suficientemente la segunda ejecución sobre la carpeta protegida. DPAPI no había llegado a utilizarse en el fallo.
+
+Se reemplazó esa operación por lectura/escritura explícita de **AccessControlSections.Access (DACL)** mediante las API de .NET Framework en Windows PowerShell 5.1. No se cambia propietario ni grupo y no se solicita acceso a la SACL de auditoría. Si la DACL ya es la esperada, se comprueba y no se vuelve a escribir. Se conserva acceso únicamente para el SID del usuario y SYSTEM; no depende de nombres de grupos traducidos. La copia de permisos del archivo temporal de configuración también usa solo DACL. Referencia: [Microsoft distingue los permisos de DACL y SACL](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setnamedsecurityinfow).
+
+El asistente comprueba ahora DPAPI con datos aleatorios antes de solicitar el PAT. Los diagnósticos ACL contienen solo código HRESULT, versión de PowerShell y cultura; no comandos, entorno ni credenciales. Se fija el ejecutable de Windows PowerShell del sistema, sus módulos y codificación UTF-8. No requiere Ejecutar como administrador ni habilitar privilegios de auditoría.
+
+Verificación: **18/18 pruebas** ejecutadas desde Windows PowerShell **5.1.19041.7940**, cultura/UI **es-ES**, sin elevación; **18/18** desde PowerShell 7. Se añadieron carpetas ya protegidas, ejecuciones repetidas, rutas con espacios/acentos/ñ, culturas es-AR/es-ES, originales cifrados preservados, error de permisos antes del prompt y fallo DPAPI antes de introducir el secreto. La carpeta real de CAPO pasó el self-test y dos preparaciones consecutivas. El runtime privado instalado ya está actualizado. No se usó un PAT real ni se contactó Supabase.
+
+Comprobación opcional local, sin PAT, red ni cambios de configuración MCP:
+
+```powershell
+& 'E:\Proyectos\capo-auditorias-demo\scripts\configurar-capo-pat.cmd' --self-test
+```
+
+Esperado: `acl_and_owner_verified=true`, `dpapi_roundtrip_verified=true`, `credentials_read_or_written=false`, `remote_requests=false`. El comando de entrada del PAT de la sección siguiente permanece igual; utilizar el token que ya fue creado.
+
 ## Único comando para introducirlo
 
 Abrí vos mismo una ventana local de PowerShell en esta computadora y ejecutá:
@@ -62,4 +80,4 @@ No se conservan ajustes OAuth dentro de CAPO y la CLI confirmó que no había cr
 
 Referencias API: [identidad del proyecto](https://supabase.com/docs/reference/api/v1-get-project), [consulta SQL y parámetro read_only](https://supabase.com/docs/reference/api/v1-run-a-query). No se ha probado aún el token real porque falta tu entrada privada.
 
-Verificación local ejecutada: **10 pruebas PAT + 5 de configuración anterior**, todas aprobadas. Incluyen cifrado/descifrado real DPAPI y ACL en archivos ficticios, rechazo de destino/organización/contexto incorrectos, preservación de otras conexiones, aceptación completa simulada, fallo que mantiene la conexión deshabilitada, ausencia de credenciales en reportes y errores, y rechazo de entrada no interactiva. No equivalen a una conexión real a CAPO.
+Verificación local vigente: **13 pruebas PAT + 5 de configuración anterior**, todas aprobadas en ambos hosts indicados arriba. Incluyen cifrado/descifrado real DPAPI y ACL en archivos ficticios, reaplicación sobre carpeta protegida, rechazo de destino/organización/contexto incorrectos, preservación de otras conexiones, aceptación completa simulada, fallo que mantiene la conexión deshabilitada, ausencia de credenciales en reportes y errores, y rechazo de entrada no interactiva. No equivalen a una conexión real a CAPO.

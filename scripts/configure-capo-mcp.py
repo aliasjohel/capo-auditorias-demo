@@ -123,8 +123,9 @@ def save_config(path, original, updated):
         env = dict(os.environ, CAPO_ACL_SOURCE=str(path), CAPO_ACL_TARGET=temp_name)
         # Do not load PowerShell 7 modules into Windows PowerShell 5.1.
         env['PSModulePath'] = str(Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/Modules')
-        result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
-            "$ErrorActionPreference='Stop'; Set-Acl -LiteralPath $env:CAPO_ACL_TARGET -AclObject (Get-Acl -LiteralPath $env:CAPO_ACL_SOURCE)"],
+        executable = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+        result = subprocess.run([str(executable), '-NoProfile', '-NonInteractive', '-Command',
+            "$ErrorActionPreference='Stop'; $acl=[System.IO.File]::GetAccessControl($env:CAPO_ACL_SOURCE,[System.Security.AccessControl.AccessControlSections]::Access); [System.IO.File]::SetAccessControl($env:CAPO_ACL_TARGET,$acl); $check=[System.IO.File]::GetAccessControl($env:CAPO_ACL_TARGET,[System.Security.AccessControl.AccessControlSections]::Access); if ($acl.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access) -ne $check.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)) {throw 'CAPO_DACL_COPY_FAILED'}"],
             env=env, capture_output=True, creationflags=0x08000000, timeout=30)
         if result.returncode:
             raise ValueError('No se pudieron conservar los permisos del archivo; se cancela.')

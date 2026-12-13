@@ -67,6 +67,51 @@ class MockAPI:
 
 
 class PatTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows ACL regression')
+    def test_existing_private_folder_repeated_under_spanish_winps_preserves_owner_and_ciphertext(self):
+        real_run = pat.subprocess.run
+        child_versions = []
+        def spanish_run(args, **kwargs):
+            command = list(args)
+            if command[0].lower().endswith('powershell.exe'):
+                command[-1] = "[System.Threading.Thread]::CurrentThread.CurrentCulture=[System.Globalization.CultureInfo]::GetCultureInfo('es-AR'); [System.Threading.Thread]::CurrentThread.CurrentUICulture=[System.Globalization.CultureInfo]::GetCultureInfo('es-ES'); " + command[-1]
+                child_versions.append(command[0])
+            return real_run(command, **kwargs)
+        with tempfile.TemporaryDirectory(prefix='capo-regresion-') as directory:
+            private = Path(directory) / "CAPO revisión de Díaz con espacios ñ"
+            with patch.object(pat.subprocess, 'run', side_effect=spanish_run):
+                pat.protect_private_directory(private)
+                payload = 'Prueba cifrada ñ, á, €, 日本語'.encode()
+                cipher = pat.backend().dpapi(payload)
+                file = private / 'prueba cifrada ñ.dpapi'
+                file.write_bytes(cipher)
+                # Original bug: the second invocation on the protected folder failed.
+                for _ in range(3):
+                    pat.protect_private_directory(private)
+                    self.assertEqual(file.read_bytes(), cipher)
+                    self.assertEqual(pat.backend().dpapi(file.read_bytes(), decrypt=True), payload)
+                pat.verify_windows_crypto()
+            self.assertEqual(len(child_versions), 4)
+            self.assertTrue(all('WindowsPowerShell' in executable for executable in child_versions))
+
+    def test_acl_failure_stops_before_pat_prompt_and_sanitizes_diagnostic(self):
+        failure = type('Result', (), {'returncode': 1, 'stderr': json.dumps({'stage':'CAPO_DACL','hresult':-2147024891,'ps':'5.1','culture':'es-AR'}).encode()})()
+        with patch.object(pat.subprocess, 'run', return_value=failure):
+            with self.assertRaises(pat.SafeError) as caught:
+                pat.powershell_private('throw "SYNTHETIC_PRIVATE_VALUE"', {})
+            self.assertIn('-2147024891', str(caught.exception))
+            self.assertIn('es-AR', str(caught.exception))
+            self.assertNotIn('SYNTHETIC_PRIVATE_VALUE', str(caught.exception))
+        with patch('sys.argv',['pat','--configure']), patch('sys.stdin.isatty',return_value=True), patch('sys.stderr.isatty',return_value=True), patch.object(pat,'install_runtime',side_effect=pat.SafeError('DACL denied')), patch('getpass.getpass') as prompt:
+            with self.assertRaises(pat.SafeError): pat.main()
+            prompt.assert_not_called()
+
+    def test_dpapi_preflight_failure_stops_before_secret_entry(self):
+        with patch('sys.argv',['pat','--configure']), patch('sys.stdin.isatty',return_value=True), patch('sys.stderr.isatty',return_value=True), patch.object(pat,'install_runtime'), patch.object(pat,'verify_windows_crypto',side_effect=pat.SafeError('DPAPI denied')), patch('getpass.getpass') as prompt, patch.object(pat,'configure_connection') as config:
+            with self.assertRaises(pat.SafeError): pat.main()
+            prompt.assert_not_called()
+            config.assert_not_called()
+
     def test_configuration_only_capo_readonly_no_token_and_no_oauth(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(pat, 'PRIVATE', Path(directory)):
             output = pat.build_pat_config(CONFIG)

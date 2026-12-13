@@ -62,29 +62,67 @@ def validate_token(token):
 def powershell_private(command, extra_env):
     env = dict(os.environ, **extra_env)
     env['PSModulePath'] = str(Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/Modules')
-    result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+    executable = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    wrapped = """$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
+try {
+""" + command + """
+} catch {
+ $safe=@{stage='CAPO_DACL';exception=$_.Exception.GetType().FullName;hresult=$_.Exception.HResult;ps=$PSVersionTable.PSVersion.ToString();culture=[System.Globalization.CultureInfo]::CurrentCulture.Name}
+ [Console]::Error.WriteLine(($safe | ConvertTo-Json -Compress))
+ exit 1
+}
+"""
+    result = subprocess.run([str(executable), '-NoProfile', '-NonInteractive', '-Command', wrapped],
                             env=env, capture_output=True, timeout=30, creationflags=0x08000000)
     if result.returncode:
-        raise SafeError('Windows no permitió proteger los archivos privados. No se utilizará texto plano como alternativa.')
+        detail = ''
+        try:
+            diagnostic = json.loads(result.stderr.decode('utf-8').strip())
+            if diagnostic.get('stage') == 'CAPO_DACL':
+                # Report codes only, never commands, paths, environment or credentials.
+                detail = f" Código {int(diagnostic['hresult'])}; PowerShell {diagnostic['ps']}; cultura {diagnostic['culture']}."
+        except (ValueError, KeyError, TypeError, UnicodeError):
+            pass
+        raise SafeError('No se pudo verificar la DACL privada; no se solicitará el PAT ni se usará texto plano.' + detail)
 
 
 def protect_private_directory(directory):
     if directory.is_symlink():
         raise SafeError('La carpeta privada no puede ser un enlace.')
     directory.mkdir(parents=True, exist_ok=True)
-    powershell_private("""$ErrorActionPreference='Stop'
+    powershell_private("""
+$path=$env:CAPO_PRIVATE_DIRECTORY
 $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User
-$acl=New-Object System.Security.AccessControl.DirectorySecurity
-$acl.SetOwner($sid)
-$acl.SetAccessRuleProtection($true,$false)
+$owner=[System.IO.Directory]::GetAccessControl($path,[System.Security.AccessControl.AccessControlSections]::Owner).GetOwner([System.Security.Principal.SecurityIdentifier])
+if ($owner.Value -ne $sid.Value) { throw 'CAPO_OWNER_MISMATCH' }
+# Access loads only the DACL. Never load/write SACL, owner or group.
+$acl=[System.IO.Directory]::GetAccessControl($path,[System.Security.AccessControl.AccessControlSections]::Access)
+$system=New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
 $inherit=[System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
 $propagate=[System.Security.AccessControl.PropagationFlags]::None
-$rule=New-Object System.Security.AccessControl.FileSystemAccessRule($sid,'FullControl',$inherit,$propagate,'Allow')
+$full=[System.Security.AccessControl.FileSystemRights]::FullControl
+function Test-CapoDacl($candidate) {
+ if (-not $candidate.AreAccessRulesProtected) { return $false }
+ $rules=@($candidate.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]))
+ if ($rules.Count -ne 2) { return $false }
+ $identities=@()
+ foreach ($entry in $rules) {
+  if ($entry.IsInherited -or $entry.AccessControlType -ne 'Allow' -or $entry.FileSystemRights -ne $full -or $entry.InheritanceFlags -ne $inherit -or $entry.PropagationFlags -ne $propagate) { return $false }
+  $identities+=$entry.IdentityReference.Value
+ }
+ return ($identities -contains $sid.Value -and $identities -contains $system.Value)
+}
+if (Test-CapoDacl $acl) { return }
+$acl.SetAccessRuleProtection($true,$false)
+foreach ($entry in @($acl.GetAccessRules($true,$false,[System.Security.Principal.SecurityIdentifier]))) { $acl.RemoveAccessRuleSpecific($entry) }
+$rule=New-Object System.Security.AccessControl.FileSystemAccessRule($sid,$full,$inherit,$propagate,'Allow')
 $acl.AddAccessRule($rule)
-$system=New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
-$rule=New-Object System.Security.AccessControl.FileSystemAccessRule($system,'FullControl',$inherit,$propagate,'Allow')
+$rule=New-Object System.Security.AccessControl.FileSystemAccessRule($system,$full,$inherit,$propagate,'Allow')
 $acl.AddAccessRule($rule)
-Set-Acl -LiteralPath $env:CAPO_PRIVATE_DIRECTORY -AclObject $acl
+[System.IO.Directory]::SetAccessControl($path,$acl)
+$check=[System.IO.Directory]::GetAccessControl($path,[System.Security.AccessControl.AccessControlSections]::Access)
+if (-not (Test-CapoDacl $check)) { throw 'CAPO_DACL_VERIFICATION_FAILED' }
 """, {'CAPO_PRIVATE_DIRECTORY': str(directory)})
 
 
@@ -111,6 +149,19 @@ def install_runtime():
     target = PRIVATE / 'pat_runtime.py'
     if source != target.resolve():
         atomic_private(target, source.read_bytes())
+
+
+def verify_windows_crypto():
+    # Exercise current-user DPAPI before asking for any real credential.
+    module = backend()
+    probe = b'CAPO local crypto preflight:' + os.urandom(32)
+    try:
+        encrypted = module.dpapi(probe)
+        restored = module.dpapi(encrypted, decrypt=True)
+    except Exception:
+        raise SafeError('DPAPI no pudo completar la prueba local. No se solicitará el PAT ni se usará texto plano.') from None
+    if restored != probe or encrypted == probe:
+        raise SafeError('La prueba de integridad DPAPI falló; no se solicitará el PAT.')
 
 
 def store_token(token):
@@ -345,8 +396,16 @@ def main():
     mode.add_argument('--prepare', action='store_true', help='Instalar helper privado y preparar SOLO CAPO deshabilitado, sin PAT/red')
     mode.add_argument('--configure', action='store_true', help='Pedir PAT oculto en terminal local, cifrarlo y verificar lectura')
     mode.add_argument('--verify', action='store_true', help='Verificar el PAT cifrado mediante consultas de lectura únicamente')
+    mode.add_argument('--self-test', action='store_true', help='Comprobar DACL/propietario y DPAPI sin leer PAT, cambiar MCP ni usar red')
     mode.add_argument('--headers', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.self_test:
+        protect_private_directory(PRIVATE)
+        protect_private_directory(PRIVATE)
+        verify_windows_crypto()
+        print(json.dumps({'acl_and_owner_verified': True, 'dpapi_roundtrip_verified': True,
+                          'credentials_read_or_written': False, 'remote_requests': False}, indent=2))
+        return
     if args.headers:
         if sys.stdout.isatty():
             raise SafeError('El helper de credenciales no se ejecuta en pantalla.')
@@ -358,6 +417,7 @@ def main():
         raise SafeError('Introducir el PAT únicamente en una terminal local interactiva, sin tuberías ni chat.')
     if args.prepare or args.configure:
         install_runtime()
+        verify_windows_crypto()
         # Validate and isolate the config before any interactive entry.
         configure_connection(enabled=False)
     if args.configure:
