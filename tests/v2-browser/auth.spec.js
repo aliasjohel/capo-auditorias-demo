@@ -21,7 +21,7 @@ async function mock(context, role = "admin") {
       identities: [],
     };
     let value;
-    if (url.pathname === "/auth/v1/token") {
+    if (["/auth/v1/token", "/auth/v1/verify"].includes(url.pathname)) {
       const body = req.postDataJSON();
       if (body.password === "wrong")
         return route.fulfill({
@@ -39,7 +39,7 @@ async function mock(context, role = "admin") {
           aud: "authenticated",
           exp: Math.floor(Date.now() / 1000) + 3600,
         },
-        "synthetic",
+        "c3ludGhldGlj",
       ]
         .map((v, i) =>
           i < 2 ? Buffer.from(JSON.stringify(v)).toString("base64url") : v,
@@ -69,6 +69,38 @@ async function mock(context, role = "admin") {
   });
   return { outbound };
 }
+for (const type of ["invite", "recovery"]) {
+  test(`correo predeterminado ${type}: acepta sesión implícita con cliente PKCE`, async ({page,context}) => {
+    await mock(context, "auditor");
+    await page.goto('/');
+    const session = await page.evaluate(async () => (await fetch('https://pvbrrjaceohzievqhqjp.supabase.co/auth/v1/token?grant_type=password', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'synthetic-password'})})).json());
+    const fragment = new URLSearchParams({access_token:session.access_token,refresh_token:session.refresh_token,type,token_type:'bearer',expires_in:'3600'});
+    await page.goto('about:blank');
+    await page.goto('/#'+fragment);
+    await expect(page.getByRole('heading',{name:'Establecer contraseña'})).toBeVisible();
+    await expect(page).not.toHaveURL(/access_token|refresh_token/);
+    await page.getByLabel('Contraseña nueva').fill('synthetic-new-password-123');
+    await page.getByRole('button',{name:'Guardar contraseña'}).click();
+    await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();
+  });
+  test(`enlace ${type}: contraseña nueva, token retirado y sesión autorizada`, async ({page,context}) => {
+    await mock(context, "auditor");
+    await page.goto(`/#token_hash=synthetic-single-use&type=${type}`);
+    await expect(page.getByRole('heading',{name:'Establecer contraseña'})).toBeVisible();
+    await expect(page).not.toHaveURL(/token_hash/);
+    await page.getByLabel('Contraseña nueva').fill('synthetic-new-password-123');
+    await page.getByRole('button',{name:'Guardar contraseña'}).click();
+    await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();
+  });
+}
+test('enlace vencido vuelve al acceso sin conservar token en URL', async ({page,context}) => {
+  await mock(context);
+  await context.route('**/auth/v1/verify', route => route.fulfill({status:403,json:{error_code:'otp_expired',msg:'Expired'}}));
+  await page.goto('/#token_hash=synthetic-expired&type=invite');
+  await expect(page.locator('#capo-login')).toBeVisible();
+  await expect(page.locator('#auth-status')).toContainText('venció');
+  await expect(page).not.toHaveURL(/token_hash/);
+});
 async function login(page) {
   await page.getByLabel("Correo electrónico").fill("synthetic@example.test");
   await page

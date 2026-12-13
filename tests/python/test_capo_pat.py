@@ -69,6 +69,40 @@ class MockAPI:
 
 
 class PatTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows DPAPI rotation')
+    def test_rotation_checks_candidate_before_switch_and_preserves_config_and_old_cipher(self):
+        pat.CONFIG.write_bytes(pat.build_pat_config(CONFIG, enabled=True, development=True))
+        pat.install_runtime()
+        pat.store_token(TOKEN)
+        old = pat.TOKEN_FILE.read_bytes()
+        config = pat.CONFIG.read_bytes()
+        candidate = TOKEN + '_V2'
+        def verify(value):
+            self.assertEqual(value, candidate)
+            self.assertEqual(pat.TOKEN_FILE.read_bytes(), old)
+            self.assertEqual(pat.CONFIG.read_bytes(), config)
+            return {'identity_verified': True, 'auth_config_write_verified': True}
+        with patch('sys.stdin.isatty', return_value=True), patch('sys.stderr.isatty', return_value=True), patch('builtins.input', return_value=''), patch.object(pat, 'read_clipboard_text', return_value=candidate), patch.object(pat, 'verify_rotation_candidate', side_effect=verify), contextlib.redirect_stdout(io.StringIO()) as output:
+            pat.rotate_token(True)
+        self.assertEqual(pat.load_token(), candidate)
+        self.assertEqual(pat.CONFIG.read_bytes(), config)
+        self.assertTrue(any(f.read_bytes() == old for f in pat.PRIVATE.glob('previous-pat-*.dpapi')))
+        self.assertNotIn(candidate, output.getvalue())
+        self.assertNotIn(candidate.encode(), pat.TOKEN_FILE.read_bytes())
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows DPAPI rotation')
+    def test_rotation_permission_failure_keeps_previous_pat_and_configuration(self):
+        pat.CONFIG.write_bytes(pat.build_pat_config(CONFIG, enabled=True, development=True))
+        pat.install_runtime()
+        pat.store_token(TOKEN)
+        old = pat.TOKEN_FILE.read_bytes()
+        config = pat.CONFIG.read_bytes()
+        with patch('sys.stdin.isatty', return_value=True), patch('sys.stderr.isatty', return_value=True), patch('builtins.input', return_value=''), patch.object(pat, 'read_clipboard_text', return_value=TOKEN + '_V2'), patch.object(pat, 'verify_rotation_candidate', side_effect=pat.SafeError('HTTP 403')), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(pat.SafeError):
+                pat.rotate_token(True)
+        self.assertEqual(pat.TOKEN_FILE.read_bytes(), old)
+        self.assertEqual(pat.CONFIG.read_bytes(), config)
+
     def test_initial_assistant_never_resets_development_to_initial_checkpoint(self):
         pat.CONFIG.write_bytes(pat.build_pat_config(CONFIG, enabled=True, development=True))
         for flag in ['--prepare','--configure','--verify']:

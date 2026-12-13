@@ -51,27 +51,54 @@ export async function enterWorkspace() {
     await new Promise(() => {});
   }
   const initialLink = location.href;
+  const initialUrl = new URL(initialLink);
+  const fragment = new URLSearchParams(initialUrl.hash.slice(1));
+  const implicitLink = ["invite", "recovery"].includes(fragment.get("type")) &&
+    !!fragment.get("access_token") && !!fragment.get("refresh_token");
   const cachedSession = !navigator.onLine ? offlineSession(localStorage) : null;
-  const client = authClient(config),
+  const client = authClient(config, { detectSessionInUrl: !implicitLink }),
     remote = new SupabaseRemote(client);
   const redirect = new URL("./", location.href).href;
-  let recovery = await consumeAuthLink(client, initialLink);
-  if (recovery) history.replaceState({}, "", redirect);
+  // Default Supabase emails return an implicit session. Invitation links also
+  // need the password form, even though their event is SIGNED_IN.
+  let recovery = false;
+  let linkNotice = fragment.has("error") || initialUrl.searchParams.has("error")
+    ? "El enlace venció o ya fue utilizado. Solicitá uno nuevo." : "";
   client.auth.onAuthStateChange((event) => {
     if (event === "PASSWORD_RECOVERY") recovery = true;
   });
+  try {
+    if (implicitLink) {
+      // Invites from the default mailer use implicit tokens even when the app
+      // uses PKCE for recovery. setSession verifies the identity with Auth.
+      history.replaceState({}, "", redirect);
+      const { data, error } = await client.auth.setSession({
+        access_token: fragment.get("access_token"),
+        refresh_token: fragment.get("refresh_token"),
+      });
+      if (error || !data.session) throw Error("El enlace venció o ya fue utilizado. Solicitá uno nuevo.");
+      recovery = true;
+    } else if (fragment.has("token_hash") || initialUrl.searchParams.has("token_hash")) {
+      history.replaceState({}, "", redirect);
+      recovery = await consumeAuthLink(client, initialLink);
+    }
+  } catch (error) {
+    linkNotice = error.message;
+  }
   const session =
     cachedSession ||
     (await Promise.race([
       client.auth.getSession().then((r) => r.data.session),
       wait(8000).then(() => null),
     ]));
+  if (recovery || linkNotice) history.replaceState({}, "", redirect);
   let current = session;
   if (!current)
     current = await new Promise((resolve) => {
       root.innerHTML = `<main class="card padded auth-card"><img width="80" src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="CAPO"><h1>CAPO Auditorías · 2.0 candidata</h1><p>Acceso exclusivo para cuentas autorizadas.</p><form id="capo-login"><label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password"></label><button class="primary" type="submit">Iniciar sesión</button><button class="secondary" name="recover" type="button">Recuperar contraseña</button><p role="status" id="auth-status"></p></form></main>`;
       const form = document.getElementById("capo-login"),
         status = document.getElementById("auth-status");
+      status.textContent = linkNotice;
       form.onsubmit = async (e) => {
         e.preventDefault();
         const submit = form.querySelector("[type=submit]");

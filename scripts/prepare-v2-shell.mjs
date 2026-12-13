@@ -3,7 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 export function candidateManifest(original) {
-  return {...original,name:'CAPO Auditorías 2.0 · Aceptación',short_name:'CAPO 2.0',
+  return {...original,id:'/capo-auditorias-candidata/',name:'CAPO Auditorías 2.0 · Aceptación',short_name:'CAPO 2.0',
     description:'Candidata multiusuario de aceptación. Sincronización con CAPO y datos sintéticos de prueba.'};
 }
 export function candidateHtml(html) {

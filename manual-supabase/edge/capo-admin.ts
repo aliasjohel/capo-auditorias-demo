@@ -152,4 +152,4 @@ function makeAdminHandler({ getEnv, createClient }) {
   };
 }
 
-Deno.serve(makeAdminHandler({getEnv:key=>Deno.env.get(key) ?? ({CAPO_ALLOWED_ORIGIN:'http://127.0.0.1:4174',CAPO_APP_URL:'http://127.0.0.1:4174/'})[key],createClient}));
+Deno.serve(makeAdminHandler({getEnv:key=>Deno.env.get(key) ?? ({CAPO_ALLOWED_ORIGIN:'https://aliasjohel.github.io',CAPO_APP_URL:'https://aliasjohel.github.io/capo-auditorias-candidata/'})[key],createClient}));

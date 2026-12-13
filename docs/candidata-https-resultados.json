@@ -1,0 +1,160 @@
+{
+  "candidate-auth-results": {
+    "project_ref": "pvbrrjaceohzievqhqjp",
+    "auth_configuration_verified": true,
+    "public_signup_disabled": true,
+    "anonymous_disabled": true,
+    "return_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "templates_applied": false,
+    "templates_blocker": "default provider free tier requires custom SMTP",
+    "smtp_configured": false,
+    "migrations_applied": false
+  },
+  "private-registration-results": {
+    "public_signup_rejected": "signup_disabled",
+    "anonymous_signup_rejected": "anonymous_provider_disabled"
+  },
+  "live-results": {
+    "project_ref": "pvbrrjaceohzievqhqjp",
+    "run": "7b7b2f8ad481",
+    "passed": 38,
+    "cases": [
+      "five real independent Auth sessions",
+      "wrong password rejected",
+      "roles and per-branch permissions assigned by authorized admin RPC",
+      "profile access auditor_a",
+      "profile access auditor_b",
+      "profile access direction",
+      "nonmember has no records",
+      "cross-branch rows hidden auditor_a",
+      "cross-branch rows hidden direction",
+      "server denies auditor_a capo_commit",
+      "server denies direction capo_commit",
+      "server denies outsider capo_commit",
+      "server denies admin capo_set_member",
+      "direct privilege escalation denied",
+      "Realtime actual WebSocket subscribed",
+      "idempotent retry does not duplicate revision",
+      "simultaneous stale revision becomes explicit conflict",
+      "Realtime delivers actual changed draft to authorized session",
+      "second real session sees draft progress",
+      "original video synchronizes and hydrates byte-for-byte",
+      "signature synchronizes byte-for-byte",
+      "other branch cannot download evidence",
+      "nonmember cannot download evidence",
+      "anonymous evidence request denied",
+      "private evidence has no usable public URL",
+      "unsupported evidence type/path denied",
+      "server denies auditor_a capo_commit",
+      "offline write remains queued",
+      "local reopen preserves pending queue",
+      "reconnect flushes queue to real Supabase",
+      "other session receives recovered offline change",
+      "account recovery exports checksum with originals",
+      "hydrated remote snapshot validates as app backup",
+      "private storage usage is measured below free ceiling",
+      "revocation blocks existing JWT",
+      "Direction cannot invoke administrative Edge operation",
+      "Edge account disable revokes current JWT data access",
+      "admin Edge reactivates existing test account"
+    ],
+    "usage": {
+      "measuredAt": "2026-12-13T16:07:38.900689+00:00",
+      "recordsBytes": 270336,
+      "storageBytes": 61869,
+      "storageObjects": 2
+    },
+    "limitations": [
+      "physical Android pending",
+      "SMTP and real email pending; user deferred"
+    ]
+  },
+  "live-browser-results": {
+    "project_ref": "pvbrrjaceohzievqhqjp",
+    "passed": 10,
+    "cases": [
+      "two real browser contexts authenticate and hydrate original video",
+      "v2 browser never opens DEMO database",
+      "auditor browser edit reaches administrator browser through live backend",
+      "offline browser edit persists in native IndexedDB queue",
+      "offline edit has not silently changed remote session",
+      "offline full reload preserves session, observations and video originals",
+      "browser reconnect reconciles queue without duplicates",
+      "online reload retains authenticated identity and synchronized data",
+      "real Direction role has read-only browser navigation",
+      "no uncaught application errors in live browser scenarios"
+    ],
+    "physical_devices": false,
+    "server": "Supabase real",
+    "browser": "Edge Windows"
+  },
+  "live-recovery-results": {
+    "project_ref": "pvbrrjaceohzievqhqjp",
+    "passed": 2,
+    "cases": [
+      "native browser exports recovery with originals and no session credentials",
+      "native browser restores recovery and verified originals without duplicate pending operations"
+    ]
+  },
+  "public-candidate-browser-results": {
+    "project_ref": "pvbrrjaceohzievqhqjp",
+    "passed": 10,
+    "cases": [
+      "two real browser contexts authenticate and hydrate original video",
+      "v2 browser never opens DEMO database",
+      "auditor browser edit reaches administrator browser through live backend",
+      "offline browser edit persists in native IndexedDB queue",
+      "offline edit has not silently changed remote session",
+      "offline full reload preserves session, observations and video originals",
+      "browser reconnect reconciles queue without duplicates",
+      "online reload retains authenticated identity and synchronized data",
+      "real Direction role has read-only browser navigation",
+      "no uncaught application errors in live browser scenarios"
+    ],
+    "physical_devices": false,
+    "server": "Supabase real",
+    "browser": "Edge Windows and mobile emulation",
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/"
+  },
+  "public-candidate-install-results": {
+    "candidate": "CAPO 2.0 acceptance",
+    "passed": 6,
+    "cases": [
+      "candidate title and metadata",
+      "stable installed identity",
+      "Chrome installability checks",
+      "definitive icon routes",
+      "offline login shell reload",
+      "secure HTTPS context"
+    ],
+    "physical_android": false,
+    "remote_api_requests": false,
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/"
+  },
+  "public-candidate-integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 28,
+    "all_match": true
+  },
+  "candidate-published": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "e57d80fe52544fe313dbea95424dd9f45be84c04",
+    "definitive": false
+  },
+  "audit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "public_update": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "public_update_check": true,
+    "candidate_identity_verified": true,
+    "originals_and_data_preserved": true,
+    "physical_android": false
+  }
+}

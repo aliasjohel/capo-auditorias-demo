@@ -1,0 +1,6 @@
+{
+  "mailer_subjects_invite": "CAPO · Invitación privada a la candidata 2.0",
+  "mailer_templates_invite_content": "<!doctype html><html lang=\"es\"><body><h1>CAPO Auditorías 2.0 · Candidata</h1><h2>Aceptar invitación</h2><p>Recibiste una invitación privada. Establecé tu contraseña para acceder.</p><p><a href=\"{{ .SiteURL }}#token_hash={{ .TokenHash }}&amp;type=invite\">Aceptar invitación</a></p><p>El enlace es personal, de un solo uso y vence en 1 hora. Si no solicitaste este acceso, ignorá este correo. Solo datos sintéticos de prueba.</p></body></html>",
+  "mailer_subjects_recovery": "CAPO · Recuperar contraseña",
+  "mailer_templates_recovery_content": "<!doctype html><html lang=\"es\"><body><h1>CAPO Auditorías 2.0 · Candidata</h1><h2>Establecer nueva contraseña</h2><p>Solicitaste recuperar tu acceso a CAPO.</p><p><a href=\"{{ .SiteURL }}#token_hash={{ .TokenHash }}&amp;type=recovery\">Establecer nueva contraseña</a></p><p>El enlace es personal, de un solo uso y vence en 1 hora. Si no solicitaste este acceso, ignorá este correo. Solo datos sintéticos de prueba.</p></body></html>"
+}

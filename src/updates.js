@@ -1,4 +1,6 @@
-export const PWA_ID = "/capo-auditorias-demo/";
+export const PWA_ID = import.meta.env?.VITE_CAPO_MULTIUSER
+  ? "/capo-auditorias-candidata/"
+  : "/capo-auditorias-demo/";
 export const ICON_DIGESTS = {
   192: "2a7ce776bc8eb1fabf624cc21e3eeafaaf4985b4cfa710c4da42bafe25655b45",
   512: "441c49613518e9ae121e3032d63a8843c6855abd508667ae4b971b56264e9bfc",

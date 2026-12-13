@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**Actualización 13/12/2026:** [candidata HTTPS publicada, configuración Auth aplicada, acceso privado y resultados actuales](CANDIDATA-HTTPS-20261213.md). PAT v2 verificado y activo; altas públicas cerradas. Correo pendiente de SMTP por decisión del usuario. Este informe sustituye los bloqueos históricos descritos abajo; Android físico y aceptación definitiva siguen pendientes.
+
 Estado al 12/12/2026 (Buenos Aires). Rama `develop/v2-multiusuario`.
 
 Actualización para la presentación del lunes: [permisos Administrator/PAT, dependencias y plan Android físico](PRESENTACION-LUNES-20261214.md). Los cinco avisos moderados fueron corregidos con `glob 14.0.6`: `npm audit` informa cero vulnerabilidades conocidas. La candidata tiene metadatos propios y prepara el shell offline antes del primer login, conservando ID e iconos. Administrator todavía no fue asignado ni se cambiaron scopes.

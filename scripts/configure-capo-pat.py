@@ -297,10 +297,10 @@ def verify_windows_crypto():
         raise SafeError('La prueba de integridad DPAPI falló; no se solicitará el PAT.')
 
 
-def store_token(token):
+def store_token(token, label='CAPO-desarrollo'):
     validate_token(token)
     module = backend()
-    payload = json.dumps({'project_ref': REF, 'token': token, 'label': 'CAPO-desarrollo',
+    payload = json.dumps({'project_ref': REF, 'token': token, 'label': label,
                           'saved_at': datetime.now(timezone.utc).isoformat(),
                           'reported_lifetime_days': 90}).encode('utf-8')
     cipher = module.dpapi(payload)
@@ -563,11 +563,80 @@ def summary():
             'oauth_config_present': bool(capo.get('oauth'))}
 
 
+def verify_rotation_candidate(token):
+    source = Path(__file__).with_name('verify-capo-development.py')
+    spec = importlib.util.spec_from_file_location('capo_current_development', source)
+    current = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(current)
+    report = current.verify(token)
+    url = PROJECT_API + '/config/auth'
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+
+    def auth_request(method, payload=None):
+        request = urllib.request.Request(url, method=method,
+            data=json.dumps(payload).encode('utf-8') if payload is not None else None,
+            headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+        try:
+            with opener.open(request, timeout=40) as response:
+                return json.loads(response.read(2_000_001))
+        except urllib.error.HTTPError as error:
+            # Only known permission identifiers may leave this private operation.
+            body = error.read(4096).decode('utf-8', errors='replace')
+            missing = [name for name in ('project_admin_read', 'project_admin_write', 'auth_config_read', 'auth_config_write') if name in body]
+            detail = ', '.join(missing) if missing else 'revisar Project settings y Auth config'
+            raise SafeError(f'Auth {method}: HTTP {error.code}; {detail}. El PAT activo se conserva.') from None
+
+    before = auth_request('GET')
+    if not isinstance(before, dict) or not isinstance(before.get('disable_signup'), bool):
+        raise SafeError('Auth no devolvió la configuración esperada; el PAT activo se conserva.')
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    atomic_private(PRIVATE / f'auth-before-rotation-{stamp}.dpapi', backend().dpapi(json.dumps(before).encode('utf-8')))
+    # Check write permission with the existing value, without changing Auth behavior.
+    auth_request('PATCH', {'disable_signup': before['disable_signup']})
+    after = auth_request('GET')
+    if after.get('disable_signup') != before['disable_signup']:
+        raise SafeError('Auth cambió durante la comprobación; el PAT activo se conserva.')
+    return dict(report, auth_config_read_verified=True, auth_config_write_verified=True,
+                auth_behavior_changed=False, remote_writes=True)
+
+
+def rotate_token(from_clipboard):
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise SafeError('La sustitución requiere una terminal PowerShell local interactiva.')
+    state = summary()
+    if not state.get('configured_development') or not state.get('connection_enabled') or not state.get('helper_configured'):
+        raise SafeError('La conexión CAPO de desarrollo no coincide; no se modificó nada.')
+    config_before = CONFIG.read_bytes()
+    old_cipher = TOKEN_FILE.read_bytes()
+    at_stage('WINDOWS_PRIVATE_ACL', lambda: protect_private_directory(PRIVATE))
+    at_stage('DPAPI_SELF_TEST', verify_windows_crypto)
+    token = at_stage('PAT_INPUT', lambda: acquire_token(from_clipboard))
+    report = at_stage('ROTATION_CANDIDATE_VERIFY', lambda: verify_rotation_candidate(token))
+    if CONFIG.read_bytes() != config_before or TOKEN_FILE.read_bytes() != old_cipher:
+        raise SafeError('La configuración o credencial cambió durante la comprobación; no se sustituye.')
+    # Install the compatible helper before switching its credential; no TOML changes.
+    at_stage('ROTATION_RUNTIME', install_runtime)
+    at_stage('ROTATION_COMMIT', lambda: store_token(token, label='CAPO-desarrollo-v2'))
+    try:
+        if load_token() != token:
+            raise SafeError('Falló la lectura del PAT nuevo.')
+    except Exception:
+        atomic_private(TOKEN_FILE, old_cipher)
+        raise SafeError('No se confirmó el PAT nuevo; se restauró el anterior.') from None
+    report.update(pat_replaced=True, previous_pat_encrypted_backup=True, previous_pat_revoked=False,
+                  mcp_config_changed=False, migrations_applied=False,
+                  verified_at=datetime.now(timezone.utc).isoformat())
+    atomic_private(PRIVATE / 'last-rotation-verification.json', json.dumps(report, indent=2).encode('utf-8'))
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    print('PAT CAPO-desarrollo-v2 verificado y activo. PAT anterior respaldado y NO revocado. Conexiones y migraciones intactas.')
+
+
 def main():
     parser = PrivateArgumentParser(description='CAPO PAT: entrada privada, cifrado Windows y verificación de lectura.')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--prepare', action='store_true', help='Instalar helper privado y preparar SOLO CAPO deshabilitado, sin PAT/red')
     mode.add_argument('--configure', action='store_true', help='Pedir PAT oculto en terminal local, cifrarlo y verificar lectura')
+    mode.add_argument('--rotate', action='store_true', help='Verificar y sustituir PAT en desarrollo, conservando configuración y respaldo anterior')
     mode.add_argument('--verify', action='store_true', help='Verificar el PAT cifrado mediante consultas de lectura únicamente')
     mode.add_argument('--self-test', action='store_true', help='Comprobar DACL/propietario y DPAPI sin leer PAT, cambiar MCP ni usar red')
     mode.add_argument('--headers', action='store_true', help=argparse.SUPPRESS)
@@ -575,8 +644,11 @@ def main():
     args = parser.parse_args()
     if (args.prepare or args.configure or args.verify) and summary().get('configured_development'):
         raise SafeError('CAPO ya está en desarrollo autorizado. Para verificar sin cambiar permisos ni repetir el punto inicial, ejecutar scripts/verify-capo-development.py.')
-    if args.clipboard and not args.configure:
-        raise SafeError('--clipboard se utiliza exclusivamente junto con --configure.')
+    if args.clipboard and not (args.configure or args.rotate):
+        raise SafeError('--clipboard se utiliza junto con --configure o --rotate.')
+    if args.rotate:
+        rotate_token(args.clipboard)
+        return
     if args.self_test:
         protect_private_directory(PRIVATE)
         protect_private_directory(PRIVATE)

@@ -18,7 +18,7 @@ try {
     return await(await fetch(url,{cache:'no-store'})).json();
   });
   stage='manifest';expect(manifest.name).toBe('CAPO Auditorías 2.0 · Aceptación');
-  expect(manifest.id).toBe('/capo-auditorias-demo/');
+  expect(manifest.id).toBe('/capo-auditorias-candidata/');
   const cdp=await context.newCDPSession(page);await cdp.send('Page.enable');
   stage='installability';await expect.poll(async()=>{
     const errors=(await cdp.send('Page.getInstallabilityErrors')).installabilityErrors;
