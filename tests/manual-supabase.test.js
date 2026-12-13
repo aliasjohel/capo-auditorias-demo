@@ -126,6 +126,16 @@ test("paquete manual: generación reproducible, fases atómicas, RLS cerrada, re
       await readFile(root + "03_verificar_solo_lectura.sql", "utf8"),
     );
     await db.exec(await load(names[3]));
+    // Forward review preserves phase 01 and the platform event trigger while
+    // preventing it from being exposed as a client RPC.
+    await db.exec("create function public.rls_auto_enable() returns event_trigger language plpgsql security definer set search_path=pg_catalog as $$begin null; end;$$; grant execute on function public.rls_auto_enable() to public,anon,authenticated;");
+    const firstPhase = (await db.query("select * from capo_private.install_steps where step='01'")).rows[0];
+    const review = await readFile('supabase/migrations/20261213014256_capo_security_review.sql', 'utf8');
+    await db.exec(review);
+    await db.exec(review);
+    assert.deepEqual((await db.query("select * from capo_private.install_steps where step='01'")).rows[0], firstPhase);
+    assert.equal((await db.query("select has_function_privilege('anon','public.rls_auto_enable()','execute') allowed")).rows[0].allowed, false);
+    assert.equal((await db.query("select count(*)::int n from pg_indexes where schemaname='public' and indexname in ('capo_activity_actor','capo_operations_actor','capo_records_created_by','capo_records_updated_by')")).rows[0].n, 4);
     const verify = await db.exec(
       await readFile(root + "04_verificar_solo_lectura.sql", "utf8"),
     );

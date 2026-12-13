@@ -1,5 +1,7 @@
 # PAT CAPO-desarrollo: entrada privada y aceptación de solo lectura
 
+> Estado posterior: el usuario autorizó desarrollo y se completaron 02–04 y pruebas reales. `supabase-capo` está habilitado en desarrollo. Los apartados siguientes registran la incorporación inicial en lectura; no deben usarse para volver al punto 01. Ver [estado actual](V2-ESTADO.md) e [informe](RESULTADOS-V2-ACEPTACION-20261212.md). Usar `scripts/verify-capo-development.py` para las verificaciones actuales; no es necesario introducir otra vez el PAT.
+
 ## Estado vigente: conexión real verificada
 
 El **12/12/2026 a las 22:17, hora de Buenos Aires**, se reutilizó el PAT ya cifrado y se completó la verificación real desde Windows PowerShell 5.1. No se volvió a pedir el secreto ni se leyó el portapapeles. Quedó **supabase-capo habilitado exclusivamente en lectura**.

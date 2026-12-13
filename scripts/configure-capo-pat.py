@@ -26,6 +26,7 @@ REF = 'pvbrrjaceohzievqhqjp'
 ORG = 'htwovomlnqzstbedmrsr'
 NAME = 'supabase-capo'
 MCP = f'https://mcp.supabase.com/mcp?project_ref={REF}&read_only=true&features=database,docs'
+MCP_DEVELOPMENT = f'https://mcp.supabase.com/mcp?project_ref={REF}'
 PROJECT_API = f'https://api.supabase.com/v1/projects/{REF}'
 QUERY_API = PROJECT_API + '/database/query'
 PRIVATE = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData/Local'))) / 'CAPO-Codex'
@@ -324,11 +325,11 @@ def helper_command():
     return subprocess.list2cmdline([str(PYTHON), '-X', 'utf8', str(PRIVATE / 'pat_runtime.py'), '--headers'])
 
 
-def build_pat_config(original, enabled=False):
+def build_pat_config(original, enabled=False, development=False):
     module = backend()
     old = module.parse(original)
     previous = old.get('mcp_servers', {}).get(NAME, {})
-    if previous.get('url') not in (module.URL, MCP):
+    if previous.get('url') not in (module.URL, MCP, MCP_DEVELOPMENT):
         raise SafeError('La URL actual de supabase-capo no coincide; se requiere revisión.')
     allowed = {'url', 'enabled', 'scopes', 'oauth', 'http_headers_helper', 'enabled_tools'}
     if set(previous) - allowed:
@@ -342,8 +343,10 @@ def build_pat_config(original, enabled=False):
         ranges.append((match.start(), next_header.start() if next_header else len(text)))
     if not ranges or len(ranges) > 2:
         raise SafeError('No se reconoce la entrada CAPO; se cancela sin tocar otras conexiones.')
-    desired = {'url': MCP, 'enabled': enabled, 'http_headers_helper': helper_command(),
+    desired = {'url': MCP_DEVELOPMENT if development else MCP, 'enabled': enabled, 'http_headers_helper': helper_command(),
                'enabled_tools': ['execute_sql', 'list_tables', 'list_extensions', 'list_migrations', 'search_docs']}
+    if development:
+        desired['enabled_tools'] += ['apply_migration', 'list_edge_functions', 'get_edge_function', 'deploy_edge_function', 'get_advisors']
     nl = '\r\n' if '\r\n' in text else '\n'
     block = nl.join([f'[mcp_servers.{NAME}]'] + [f'{key} = {json.dumps(value, ensure_ascii=False)}' for key, value in desired.items()] + ['', ''])
     result = text
@@ -356,10 +359,10 @@ def build_pat_config(original, enabled=False):
     return updated
 
 
-def configure_connection(enabled=False):
+def configure_connection(enabled=False, development=False):
     module = backend()
     original = CONFIG.read_bytes()
-    updated = build_pat_config(original, enabled)
+    updated = build_pat_config(original, enabled, development)
     if updated != original:
         module.save_config(CONFIG, original, updated)
 
@@ -554,6 +557,7 @@ def verify_remote(token, request=request_json):
 def summary():
     capo = backend().parse(CONFIG.read_bytes()).get('mcp_servers', {}).get(NAME, {})
     return {'connection': NAME, 'project_ref': REF, 'configured_read_only': capo.get('url') == MCP,
+            'configured_development': capo.get('url') == MCP_DEVELOPMENT,
             'connection_enabled': capo.get('enabled', True), 'encrypted_pat_present': TOKEN_FILE.exists(),
             'helper_configured': capo.get('http_headers_helper') == helper_command(),
             'oauth_config_present': bool(capo.get('oauth'))}
@@ -569,6 +573,8 @@ def main():
     mode.add_argument('--headers', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--clipboard', action='store_true', help='Con --configure: leer el PAT de la memoria del portapapeles y vaciarlo, sin pegar en la consola')
     args = parser.parse_args()
+    if (args.prepare or args.configure or args.verify) and summary().get('configured_development'):
+        raise SafeError('CAPO ya está en desarrollo autorizado. Para verificar sin cambiar permisos ni repetir el punto inicial, ejecutar scripts/verify-capo-development.py.')
     if args.clipboard and not args.configure:
         raise SafeError('--clipboard se utiliza exclusivamente junto con --configure.')
     if args.self_test:

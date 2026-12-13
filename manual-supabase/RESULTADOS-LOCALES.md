@@ -1,5 +1,7 @@
 # Verificación del paquete manual — 12/12/2026
 
+> Acta histórica de preparación local. Posteriormente se verificó el PAT, se habilitó desarrollo y se aplicaron 02–04 con pruebas reales. Ver el [informe vigente](../docs/RESULTADOS-V2-ACEPTACION-20261212.md). No repetir las fases ya instaladas.
+
 Rama `develop/v2-multiusuario`. Sin conexión autenticada ni escrituras a Supabase remoto; sin modificaciones a Aren ni a la DEMO publicada.
 
 | Comprobación ejecutada | Resultado |

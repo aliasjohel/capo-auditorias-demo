@@ -1,6 +1,6 @@
 # CAPO Auditorías v1.3.1 DEMO
 
-El desarrollo multiusuario 2.0 está aislado en `develop/v2-multiusuario`. Su [estado, configuración pendiente y pruebas](docs/V2-ESTADO.md) no implican una publicación ni una integración remota completada. La DEMO sigue disponible.
+El desarrollo multiusuario 2.0 está aislado en `develop/v2-multiusuario`, integrado y probado con Supabase real CAPO. Su [estado, pruebas y pendientes de aceptación](docs/V2-ESTADO.md) no implican publicación definitiva. La DEMO sigue disponible.
 
 Aplicación instalable, local y offline. Mantiene 51 ejercicios ficticios, cinco sectores y cero sucursales/auditorías en un perfil nuevo. No contiene el checklist operativo interno, autenticación ni sincronización remota.
 

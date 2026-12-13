@@ -69,6 +69,55 @@ class MockAPI:
 
 
 class PatTests(unittest.TestCase):
+    def test_initial_assistant_never_resets_development_to_initial_checkpoint(self):
+        pat.CONFIG.write_bytes(pat.build_pat_config(CONFIG, enabled=True, development=True))
+        for flag in ['--prepare','--configure','--verify']:
+            with patch('sys.argv',['configure-capo-pat.py',flag]), patch.object(pat,'configure_connection') as change, patch.object(pat,'load_token') as load:
+                with self.assertRaisesRegex(pat.SafeError,'ya está en desarrollo autorizado'):
+                    pat.main()
+                change.assert_not_called()
+                load.assert_not_called()
+
+    def test_development_config_preserves_other_connections_and_limits_tools(self):
+        result = pat.build_pat_config(CONFIG, enabled=True, development=True)
+        old = pat.backend().parse(CONFIG)
+        new = pat.backend().parse(result)
+        self.assertEqual(pat.backend().without_capo(old), pat.backend().without_capo(new))
+        capo = new['mcp_servers'][pat.NAME]
+        self.assertEqual(capo['url'], pat.MCP_DEVELOPMENT)
+        self.assertTrue(capo['enabled'])
+        self.assertIn('apply_migration', capo['enabled_tools'])
+        self.assertIn('deploy_edge_function', capo['enabled_tools'])
+        self.assertFalse(set(capo['enabled_tools']) & {'create_project','delete_project','create_branch','run_notebook','get_project_url'})
+        self.assertEqual(pat.build_pat_config(result, enabled=True, development=True), result)
+
+    def test_current_development_verifier_is_read_only_and_checks_original_phase(self):
+        spec = importlib.util.spec_from_file_location('capo_development', ROOT / 'scripts/verify-capo-development.py')
+        current = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(current)
+        value = {'steps':[{'step':name,'project_ref':pat.REF,'code_sha256':digest,'applied_at':META['step_01']['applied_at']} for name,digest in current.EXPECTED.items()],
+                 'rls':META['rls'], 'private_bucket':True, 'realtime':True, 'direct_writes':False}
+        calls = []
+        def request(url, method, token, payload=None):
+            calls.append((url, method, payload))
+            if url == pat.PROJECT_API:
+                return {'ref':pat.REF,'organization_slug':pat.ORG,'name':'CAPO auditorias','region':'sa-east-1'}, {}
+            self.assertEqual(url, pat.QUERY_API)
+            self.assertTrue(payload['read_only'])
+            self.assertEqual(payload['query'], current.SQL)
+            return [{'verification':value}], {}
+        result = current.verify(TOKEN, request)
+        self.assertTrue(result['step_01_unchanged'])
+        self.assertFalse(result['remote_writes'])
+        self.assertEqual(len(calls), 2)
+        value['steps'][0]['code_sha256'] = 'changed'
+        with self.assertRaises(current.pat.SafeError):
+            current.verify(TOKEN, request)
+        value['steps'][0]['code_sha256'] = pat.STEP_HASH
+        value['direct_writes'] = True
+        with self.assertRaises(current.pat.SafeError):
+            current.verify(TOKEN, request)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='capo-test-isolation-')
         self.addCleanup(temporary.cleanup)

@@ -156,7 +156,7 @@ handler = handler
   .replace("export function makeAdminHandler", "function makeAdminHandler");
 output.set(
   "edge/capo-admin.ts",
-  `// Generado desde el handler probado. Solo CAPO. No contiene secretos.\nimport {createClient} from 'npm:@supabase/supabase-js@2.120.0';\nconst PROJECT_URL='https://${project}.supabase.co';\n${handler}\nDeno.serve(makeAdminHandler({getEnv:key=>Deno.env.get(key),createClient}));\n`,
+  `// Generado desde el handler probado. Solo CAPO. No contiene secretos.\nimport {createClient} from 'npm:@supabase/supabase-js@2.120.0';\nconst PROJECT_URL='https://${project}.supabase.co';\n${handler}\nDeno.serve(makeAdminHandler({getEnv:key=>Deno.env.get(key) ?? ({CAPO_ALLOWED_ORIGIN:'http://127.0.0.1:4174',CAPO_APP_URL:'http://127.0.0.1:4174/'})[key],createClient}));\n`,
 );
 const check = process.argv.includes("--check");
 for (const [name, content] of output) {

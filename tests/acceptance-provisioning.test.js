@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {acceptanceHandler} from '../supabase/functions/_acceptance/handler.js';
+test('provisión de aceptación: firma, expiración, proyecto y emails sintéticos antes de operaciones privilegiadas',async()=>{
+ const pair=await crypto.subtle.generateKey('Ed25519',true,['sign','verify']);
+ const publicKey=Buffer.from(await crypto.subtle.exportKey('raw',pair.publicKey)).toString('base64');
+ const config={ref:'pvbrrjaceohzievqhqjp',org:'htwovomlnqzstbedmrsr',url:'https://pvbrrjaceohzievqhqjp.supabase.co',run:'synthetic123',expires:Date.now()+60000,publicKey};
+ const payload={run:config.run,action:'provision',users:['admin','auditor_a','auditor_b','direction','outsider'].map(label=>({label,email:`capo.acceptance.${config.run}.${label}@example.test`,password:'synthetic-only-long-password-12345'}))};
+ let calls=0;
+ const handler=acceptanceHandler({config,env:key=>key==='SUPABASE_URL'?config.url:'synthetic-server-key',createClient:()=>{calls++;throw Error('must not call')},fetcher:async()=>({ok:false})});
+ const request=async(body,signed=true)=>{const text=JSON.stringify(body);const signature=Buffer.from(await crypto.subtle.sign('Ed25519',pair.privateKey,new TextEncoder().encode(text))).toString('base64');return new Request(config.url,{method:'POST',headers:{'X-Capo-Signature':signed?signature:'invalid','X-Capo-Operator':'synthetic-token'},body:text})};
+ assert.equal((await handler(await request(payload,false))).status,403);
+ assert.equal((await handler(await request({...payload,run:'another'}))).status,400);
+ const wrong=structuredClone(payload);wrong.users[0].email='real-person@example.org';
+ assert.equal((await handler(await request(wrong))).status,400);
+ assert.equal((await handler(await request(payload))).status,403);
+ config.expires=Date.now()-1;
+ assert.equal((await handler(await request(payload))).status,403);
+ assert.equal(calls,0);
+});

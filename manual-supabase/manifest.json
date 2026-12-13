@@ -16,12 +16,12 @@
     "04_verificar_solo_lectura.sql": "4c86efa532ed1fd24b11c3462b9ddf304896f8b468525e4bf3910e717dc88b22",
     "recuperacion/90_bloquear_acceso_conservar_datos.sql": "ad9f3909b9aaaff1ead93b7b48babcb021fb2d9496161d69849628de1b3fbba6",
     "recuperacion/91_reabrir_tras_revision.sql": "403821d6fdee6841f0884e20873cb567298c419c55a470ea0e2a504ff2be1e4c",
-    "edge/capo-admin.ts": "eb6cb60ec816ef87800c4d93568311560b61bfef4ca962bbc9860aca3a04c7ba",
+    "edge/capo-admin.ts": "6d5a67201cf8e59d6fe1c2d5563ad48780cd85bf84ae153b3aabeb8e5b57bbdd",
     "00_preflight_solo_lectura.sql": "bb39720fccea43f05134add3f786d4478b2e0d59cc39b80533935f245d9359d3",
     "06_verificar_sesion_rls_rollback.sql": "6a859abec8155d029db08703393069c76b7c15875df7d5803864d2ea3c8caef8",
     "README.md": "078f1ed9a9681afc17c7e70bce825a2b869e7df879d50ca617772307855b4317",
     "CONFIGURACION.md": "35dcc9c5c921d7baa9f34ace1a2b0a23af73290286e62def0870502ab6f8d283",
     "PRUEBAS-REALES.md": "abb6827adddfd84d7edee4c4f0d46919279b7b66bfabd19e4748fdb27a313d56",
-    "RESULTADOS-LOCALES.md": "0d8f53dc58572db0a6fd0fa032e2fb5d3d72639e063e893e9a5496a736762b2f"
+    "RESULTADOS-LOCALES.md": "8a6e975dd834ab635d2004544c6ac2303d2c2bc1f29550263acfafb856a21043"
   }
 }
