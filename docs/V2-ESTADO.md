@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC3, 13/12/2026:** [Gestión de usuarios visible, altas manuales, contraseñas temporales y pruebas](GESTION-USUARIOS-RC3.md). Mismo enlace HTTPS; correo SMTP sigue pendiente, sin bloquear la administración manual.
+
 **RC2, 13/12/2026:** [corrección de firma/finalización y comparación funcional con 1.3](COMPARACION-1.3-Y-CORRECCION-RC2.md). Se conserva el mismo enlace HTTPS y las bases/colas existentes.
 
 **Actualización 13/12/2026:** [candidata HTTPS publicada, configuración Auth aplicada, acceso privado y resultados actuales](CANDIDATA-HTTPS-20261213.md). PAT v2 verificado y activo; altas públicas cerradas. Correo pendiente de SMTP por decisión del usuario. Este informe sustituye los bloqueos históricos descritos abajo; Android físico y aceptación definitiva siguen pendientes.

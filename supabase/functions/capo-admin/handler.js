@@ -10,6 +10,7 @@ export function makeAdminHandler({ getEnv, createClient }) {
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       Vary: "Origin",
       "Content-Type": "application/json",
+      "Cache-Control": "no-store",
     };
     const response = (status, body) =>
       new Response(JSON.stringify(body), { status, headers });
@@ -54,6 +55,75 @@ export function makeAdminHandler({ getEnv, createClient }) {
       await caller.auth.getUser();
     if (identityError || !identity.user)
       return response(401, { error: "Sesión inválida" });
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return response(400, { error: "Solicitud inválida" });
+    }
+    const server = createClient(
+      PROJECT_URL,
+      getEnv("SUPABASE_SERVICE_ROLE_KEY"),
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+    const digest = async (password) =>
+      [
+        ...new Uint8Array(
+          await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(password),
+          ),
+        ),
+      ]
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    const credential = async (target, operation, extra = {}) =>
+      server.rpc("capo_credential_control", {
+        target,
+        operation,
+        operator: identity.user.id,
+        ...extra,
+      });
+    if (body.action === "complete-password") {
+      const state = await caller.rpc("capo_access_state");
+      if (state.error || !state.data?.required || state.data.expired)
+        return response(403, {
+          error:
+            "El acceso temporal venció o no está autorizado. Consultá al administrador.",
+        });
+      if (
+        typeof body.password !== "string" ||
+        body.password.length < 12 ||
+        body.password.length > 128
+      )
+        return response(400, {
+          error: "Usá una contraseña nueva de 12 a 128 caracteres.",
+        });
+      const stored = await credential(identity.user.id, "state"),
+        hash = await digest(body.password);
+      if (stored.error || stored.data?.fingerprint === hash)
+        return response(400, {
+          error: "La contraseña nueva debe ser diferente de la temporal.",
+        });
+      const updated = await server.auth.admin.updateUserById(identity.user.id, {
+        password: body.password,
+      });
+      if (updated.error)
+        return response(502, {
+          error: "No se pudo establecer la contraseña nueva.",
+        });
+      const completed = await credential(identity.user.id, "complete", {
+        fingerprint: hash,
+        expected_version: state.data.version,
+        keep_session: state.data.session_id,
+      });
+      if (completed.error)
+        return response(409, {
+          error:
+            "El acceso cambió durante la operación. Volvé a verificar la cuenta.",
+        });
+      return response(200, { ok: true, reauthenticate: true });
+    }
     const { data: member, error: memberError } = await caller
       .from("capo_members")
       .select("role,active")
@@ -61,8 +131,241 @@ export function makeAdminHandler({ getEnv, createClient }) {
       .single();
     if (memberError || member?.role !== "admin" || !member.active)
       return response(403, { error: "Administración no autorizada" });
+    if (body.action) {
+      try {
+        const readAll = async (table) => {
+          const rows = [];
+          for (let offset = 0; ; offset += 200) {
+            const result = await caller
+              .from(table)
+              .select("*")
+              .order(table === "capo_members" ? "user_id" : "branch_id")
+              .range(offset, offset + 199);
+            if (result.error) throw Error();
+            rows.push(...result.data);
+            if (result.data.length < 200) break;
+          }
+          return rows;
+        };
+        if (body.action === "list") {
+          const [members, access, credentials] = await Promise.all([
+            readAll("capo_members"),
+            readAll("capo_branch_access"),
+            credential(null, "inventory"),
+          ]);
+          if (credentials.error) throw Error();
+          const users = [];
+          for (const m of members) {
+            const found = await server.auth.admin.getUserById(m.user_id);
+            if (found.error || !found.data.user) throw Error();
+            const u = found.data.user,
+              t = credentials.data.find((t) => t.user_id === m.user_id);
+            const parts = m.display_name.trim().split(/\s+/);
+            users.push({
+              id: m.user_id,
+              first_name: u.user_metadata?.first_name || parts.shift() || "",
+              last_name: u.user_metadata?.last_name || parts.join(" "),
+              display_name: m.display_name,
+              email: u.email,
+              role: m.role,
+              active: m.active,
+              branches: access.filter((a) => a.user_id === m.user_id),
+              temporary_required: !!t?.required,
+              temporary_expires_at: t?.expires_at,
+              last_sign_in_at: u.last_sign_in_at || null,
+              status: !m.active
+                ? "Inactivo"
+                : u.banned_until &&
+                    new Date(u.banned_until).getTime() > Date.now()
+                  ? "Bloqueado en Auth"
+                  : t?.required
+                    ? new Date(t.expires_at).getTime() <= Date.now()
+                      ? "Temporal vencida"
+                      : "Cambio de contraseña pendiente"
+                    : "Activo",
+            });
+          }
+          return response(200, { users });
+        }
+        if (!["create", "update", "reset-password"].includes(body.action))
+          return response(400, { error: "Operación no admitida" });
+        if (body.target === identity.user.id)
+          return response(403, {
+            error:
+              "No se modifican permisos ni credenciales propios desde administración.",
+          });
+        const uuid =
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if (body.action !== "create" && !uuid.test(body.target || ""))
+          return response(400, { error: "Cuenta inválida" });
+        let target = body.target;
+        if (target) {
+          const row = await caller
+            .from("capo_members")
+            .select("*")
+            .eq("user_id", target)
+            .single();
+          if (row.error || !row.data)
+            return response(404, {
+              error: "La cuenta no pertenece al personal de CAPO.",
+            });
+          if (body.action === "reset-password" && !row.data.active)
+            return response(400, {
+              error:
+                "Activá la cuenta antes de generar una contraseña temporal.",
+            });
+        }
+        if (body.action !== "reset-password") {
+          if (
+            !["admin", "auditor", "direction"].includes(body.role) ||
+            typeof body.active !== "boolean" ||
+            typeof body.first_name !== "string" ||
+            !body.first_name.trim() ||
+            body.first_name.length > 80 ||
+            typeof body.last_name !== "string" ||
+            !body.last_name.trim() ||
+            body.last_name.length > 80 ||
+            !Array.isArray(body.branches) ||
+            body.branches.length > 500
+          )
+            return response(400, {
+              error: "Completá nombre, apellido, rol y permisos válidos.",
+            });
+          if (
+            body.branches.some(
+              (b) =>
+                !uuid.test(b.branch_id || "") ||
+                typeof b.can_audit !== "boolean" ||
+                typeof b.can_report !== "boolean",
+            ) ||
+            new Set(body.branches.map((b) => b.branch_id)).size !==
+              body.branches.length
+          )
+            return response(400, {
+              error: "Permisos de sucursales inválidos.",
+            });
+          for (const b of body.branches) {
+            const known = await caller
+              .from("capo_records")
+              .select("id")
+              .eq("kind", "branch")
+              .eq("id", b.branch_id)
+              .eq("deleted", false)
+              .single();
+            if (known.error || !known.data)
+              return response(400, { error: "Sucursal no disponible." });
+          }
+        }
+        let temporaryPassword = null,
+          temporaryExpires = null;
+        if (body.action === "create" || body.action === "reset-password") {
+          const authorizationState = await caller.rpc("capo_access_state");
+          if (authorizationState.error || authorizationState.data?.required)
+            return response(403, { error: "Administración no autorizada." });
+          temporaryPassword = [...crypto.getRandomValues(new Uint8Array(24))]
+            .map((v) => v.toString(16).padStart(2, "0"))
+            .join("");
+          if (body.action === "create") {
+            if (
+              typeof body.email !== "string" ||
+              body.email.length > 254 ||
+              !/^\S+@[^\s@]+\.[^\s@]+$/.test(body.email)
+            )
+              return response(400, { error: "Correo inválido." });
+            const made = await server.auth.admin.createUser({
+              email: body.email.trim().toLowerCase(),
+              password: temporaryPassword,
+              email_confirm: true,
+              ban_duration: "876000h",
+              user_metadata: {
+                first_name: body.first_name.trim(),
+                last_name: body.last_name.trim(),
+                capo_manual_account: true,
+              },
+            });
+            if (made.error || !made.data.user)
+              return response(400, {
+                error:
+                  "No se pudo crear la cuenta. Revisá si el correo ya está registrado.",
+              });
+            target = made.data.user.id;
+          }
+          const issued = await credential(target, "issue", {
+            fingerprint: await digest(temporaryPassword),
+            keep_session: authorizationState.data.session_id,
+          });
+          if (issued.error) {
+            if (body.action === "create")
+              await server.auth.admin.deleteUser(target);
+            return response(502, {
+              error:
+                "No se confirmó el acceso temporal; la cuenta no está lista. Verificá su estado antes de reintentar.",
+            });
+          }
+          temporaryExpires = issued.data.expires_at;
+          if (body.action === "reset-password") {
+            const changed = await server.auth.admin.updateUserById(target, {
+              password: temporaryPassword,
+            });
+            if (changed.error)
+              return response(502, {
+                error:
+                  "La cuenta quedó protegida; falta confirmar la contraseña temporal. Reintentá desde administración.",
+              });
+          }
+        }
+        if (body.action !== "reset-password") {
+          const permissions = body.branches.map((b) => ({
+            ...b,
+            can_audit: body.role === "auditor" && b.can_audit,
+          }));
+          const result = await caller.rpc("capo_set_member", {
+            target,
+            display: body.first_name.trim() + " " + body.last_name.trim(),
+            member_role: body.role,
+            enabled: body.active,
+            branches: permissions,
+          });
+          if (result.error) {
+            if (body.action === "create")
+              await server.auth.admin.deleteUser(target);
+            return response(403, {
+              error:
+                "No se confirmaron los permisos. Verificá el estado antes de reintentar.",
+            });
+          }
+          const updated = await server.auth.admin.updateUserById(target, {
+            ban_duration: body.active ? "none" : "876000h",
+            user_metadata: {
+              first_name: body.first_name.trim(),
+              last_name: body.last_name.trim(),
+            },
+          });
+          if (updated.error)
+            return response(502, {
+              error:
+                "Permisos guardados; falta confirmar el estado de Auth. Actualizá la lista antes de reintentar.",
+            });
+        }
+        return response(200, {
+          ok: true,
+          id: target,
+          ...(temporaryPassword
+            ? {
+                temporary_password: temporaryPassword,
+                temporary_expires_at: temporaryExpires,
+              }
+            : {}),
+        });
+      } catch {
+        return response(502, {
+          error:
+            "No se confirmó la operación. Actualizá el estado antes de reintentar.",
+        });
+      }
+    }
     try {
-      const body = await req.json();
+      // body was parsed once before checking the action.
       if (
         !["admin", "auditor", "direction"].includes(body.role) ||
         typeof body.display !== "string" ||
@@ -75,11 +378,7 @@ export function makeAdminHandler({ getEnv, createClient }) {
         return response(400, { error: "Datos de cuenta inválidos" });
       if (body.target === identity.user.id)
         return response(403, { error: "No se modifican permisos propios" });
-      const server = createClient(
-        PROJECT_URL,
-        getEnv("SUPABASE_SERVICE_ROLE_KEY"),
-        { auth: { persistSession: false, autoRefreshToken: false } },
-      );
+
       let target = body.target;
       if (!target) {
         if (

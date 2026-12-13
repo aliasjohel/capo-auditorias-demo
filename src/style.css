@@ -2295,3 +2295,9 @@ td .text-button,
 .cloud-panel button { margin: 5px 0; }
 #sidebar [hidden], #video-limits-form[hidden] { display:none!important; }
 @media print { .cloud-panel { display:none!important; } }
+.top-avatar[data-action] { border: 0; cursor: pointer; }
+#user-editor label:not(.checkbox), .user-secret label:not(:has([type=checkbox])) { display: grid; gap: 6px; margin: 12px 0; }
+#user-editor[hidden] { display: none; }
+#user-editor fieldset { margin: 12px 0; padding: 12px; border: 1px solid #d7dce2; border-radius: 8px; }
+#users-list td { vertical-align: top; }
+.user-secret { max-width: min(580px,94vw); }

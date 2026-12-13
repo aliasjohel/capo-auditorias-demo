@@ -1,0 +1,189 @@
+const esc = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const roles = {
+  admin: "Administrador",
+  auditor: "Auditor",
+  direction: "Dirección",
+};
+export async function mountUsers(root, { request, currentUser, branches }) {
+  let users = [];
+  root.innerHTML = `<div class="page-heading"><div><div class="eyebrow">ADMINISTRACIÓN DE CAPO</div><h1>Gestión de usuarios</h1><p>Altas privadas, roles y permisos por sucursal. Las operaciones se confirman en el servidor.</p></div><div class="heading-actions"><button id="user-create" class="primary">Crear usuario</button><button id="user-refresh" class="secondary">Actualizar lista</button></div></div><p role="status" id="users-message"></p><section class="card padded" id="user-editor" hidden></section><section class="card padded" id="users-list">Consultando usuarios…</section>`;
+  const message = root.querySelector("#users-message"),
+    editor = root.querySelector("#user-editor");
+  async function refresh() {
+    try {
+      const result = await request({ action: "list" });
+      users = result.users;
+      renderList();
+      message.textContent = "Lista verificada por Supabase. Usá Actualizar lista para consultar cambios recientes.";
+    } catch (e) {
+      message.textContent = e.message;
+      root.querySelector("#users-list").textContent =
+        "No se pudo verificar la lista de usuarios. Reintentá con conexión.";
+    }
+  }
+  function secret(value, email, expires) {
+    const d = document.createElement("dialog");
+    d.className = "user-secret";
+    d.innerHTML = `<div class="modal-body"><h2>Contraseña temporal</h2><p>${esc(email)}</p><p>Se muestra una sola vez. Entregala por un canal privado. Vence el ${esc(new Date(expires).toLocaleString())}. La persona deberá cambiarla antes de acceder a los datos.</p><label>Contraseña temporal<input type="password" readonly autocomplete="off" aria-label="Contraseña temporal"></label><label><input type="checkbox" id="show-temporary"> Mostrar contraseña</label><div class="form-footer"><button id="copy-temporary" class="secondary">Copiar contraseña</button><button id="close-temporary" class="primary">Ya la guardé de forma privada</button></div><p role="status"></p></div>`;
+    const input = d.querySelector("input[type=password]");
+    input.value = value;
+    value = "";
+    d.querySelector("#show-temporary").onchange = (e) => {
+      input.type = e.target.checked ? "text" : "password";
+    };
+    d.querySelector("#copy-temporary").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(input.value);
+        d.querySelector("[role=status]").textContent =
+          "Copiada. Eliminá luego la copia del portapapeles.";
+      } catch {
+        d.querySelector("[role=status]").textContent =
+          "No se pudo copiar. Podés mostrarla y copiarla manualmente.";
+      }
+    };
+    d.querySelector("#close-temporary").onclick = () => d.close();
+    d.onclose = () => {
+      input.value = "";
+      d.remove();
+    };
+    document.body.append(d);
+    d.showModal();
+  }
+  function renderList() {
+    root.querySelector("#users-list").innerHTML =
+      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.display_name)}</td><td>${esc(u.email)}</td><td>${roles[u.role]}</td><td>${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td>${esc(u.status)}</td><td>${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td>${u.id === currentUser ? "<span>Tu cuenta</span>" : `<button class="secondary" data-user-edit="${u.id}">Editar permisos</button><button class="text-button" data-user-reset="${u.id}" ${!u.active ? "disabled" : ""}>Generar contraseña temporal</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+    root
+      .querySelectorAll("[data-user-edit]")
+      .forEach(
+        (b) =>
+          (b.onclick = () =>
+            edit(users.find((u) => u.id === b.dataset.userEdit))),
+      );
+    root.querySelectorAll("[data-user-reset]").forEach(
+      (b) =>
+        (b.onclick = async () => {
+          const u = users.find((u) => u.id === b.dataset.userReset);
+          if (
+            !confirm(
+              `¿Generar una contraseña temporal para ${u.display_name}? Se invalidarán sus sesiones y deberá cambiarla antes de volver a trabajar.`,
+            )
+          )
+            return;
+          b.disabled = true;
+          try {
+            const result = await request({
+              action: "reset-password",
+              target: u.id,
+            });
+            await refresh();
+            secret(
+              result.temporary_password,
+              u.email,
+              result.temporary_expires_at,
+            );
+          } catch (e) {
+            message.textContent = e.message;
+            b.disabled = false;
+          }
+        }),
+    );
+  }
+  function edit(user) {
+    editor.hidden = false;
+    editor.innerHTML = `<h2>${user ? "Editar usuario" : "Crear usuario"}</h2><form id="user-management-form"><div class="form-grid"><label>Nombre<input name="first_name" maxlength="80" required value="${esc(user?.first_name)}" autocomplete="off"></label><label>Apellido<input name="last_name" maxlength="80" required value="${esc(user?.last_name)}" autocomplete="off"></label><label>Correo electrónico<input name="email" type="email" maxlength="254" required value="${esc(user?.email)}" ${user ? "readonly" : ""} autocomplete="off"></label><label>Rol<select name="role" aria-label="Rol">${Object.entries(
+      roles,
+    )
+      .map(
+        ([key, label]) =>
+          `<option value="${key}" ${key === (user?.role || "auditor") ? "selected" : ""}>${label}</option>`,
+      )
+      .join(
+        "",
+      )}</select></label></div><label class="checkbox"><input name="active" type="checkbox" ${!user || user.active ? "checked" : ""}> Usuario activo</label><p id="role-description"></p><fieldset id="branch-permissions"><legend>Permisos por sucursal</legend><label class="checkbox"><input type="checkbox" id="all-branches"> Seleccionar todas las sucursales actuales</label>${branches
+      .map((b) => {
+        const p = user?.branches.find((p) => p.branch_id === b.id);
+        return `<fieldset><legend>${esc(b.name)}</legend><label class="checkbox"><input type="checkbox" name="branch" value="${b.id}" ${p ? "checked" : ""}> Consultar sucursal</label><label class="checkbox"><input type="checkbox" name="audit:${b.id}" ${p?.can_audit ? "checked" : ""}> Realizar auditorías</label><label class="checkbox"><input type="checkbox" name="report:${b.id}" ${p?.can_report ? "checked" : ""}> Emitir informes</label></fieldset>`;
+      })
+      .join(
+        "",
+      )}</fieldset><p>${user ? "Los cambios de rol y permisos se comprueban en el servidor." : "El alta es privada y manual mientras no haya SMTP. Se generará una contraseña temporal con cambio obligatorio; no se enviará ningún correo."}</p><div class="form-footer"><button type="button" id="user-cancel" class="secondary">Cancelar</button><button class="primary" type="submit">${user ? "Guardar usuario" : "Crear usuario y contraseña temporal"}</button></div><p role="status" id="user-form-message"></p></form>`;
+    const form = editor.querySelector("form");
+    const role = () => {
+      const admin = form.elements.role.value === "admin",
+        direction = form.elements.role.value === "direction";
+      form.querySelector("#branch-permissions").disabled = admin;
+      form.querySelector("#role-description").textContent = admin
+        ? "Administrador puede gestionar usuarios y todas las sucursales."
+        : direction
+          ? "Dirección consulta información y emite los informes autorizados; no edita auditorías."
+          : "Auditor trabaja en sus propias auditorías de las sucursales habilitadas.";
+      for (const input of form.querySelectorAll('[name^="audit:"]')) {
+        input.disabled = direction;
+        if (direction) input.checked = false;
+      }
+    };
+    form.elements.role.onchange = role;
+    role();
+    form.querySelector("#all-branches").onchange = (e) =>
+      form.querySelectorAll("[name=branch]").forEach((b) => {
+        b.checked = e.target.checked;
+        form.elements["audit:" + b.value].checked =
+          e.target.checked && form.elements.role.value === "auditor";
+        form.elements["report:" + b.value].checked = e.target.checked;
+      });
+    form.querySelector("#user-cancel").onclick = () => {
+      editor.hidden = true;
+      editor.innerHTML = "";
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const submit = form.querySelector("[type=submit]");
+      submit.disabled = true;
+      const data = new FormData(form),
+        payload = {
+          action: user ? "update" : "create",
+          target: user?.id || null,
+          first_name: data.get("first_name"),
+          last_name: data.get("last_name"),
+          email: data.get("email"),
+          role: data.get("role"),
+          active: data.has("active"),
+          branches: data
+            .getAll("branch")
+            .map((branch_id) => ({
+              branch_id,
+              can_audit:
+                data.get("role") === "auditor" &&
+                data.has("audit:" + branch_id),
+              can_report: data.has("report:" + branch_id),
+            })),
+        };
+      try {
+        const result = await request(payload);
+        editor.hidden = true;
+        editor.innerHTML = "";
+        await refresh();
+        if (result.temporary_password)
+          secret(
+            result.temporary_password,
+            payload.email,
+            result.temporary_expires_at,
+          );
+      } catch (error) {
+        form.querySelector("#user-form-message").textContent = error.message;
+        submit.disabled = false;
+      }
+    };
+    editor.scrollIntoView({ block: "start" });
+  }
+  root.querySelector("#user-create").onclick = () => edit(null);
+  root.querySelector("#user-refresh").onclick = refresh;
+  await refresh();
+}

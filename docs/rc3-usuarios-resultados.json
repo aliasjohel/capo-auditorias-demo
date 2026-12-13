@@ -1,0 +1,88 @@
+{
+  "version": "2.0.0-rc.3",
+  "unit_sql_passed": 77,
+  "legacy_browser_passed": 34,
+  "multiuser_browser_passed": 12,
+  "existing_installation_phases_unchanged": true,
+  "migrations": [
+    "capo_user_management",
+    "capo_password_completion_sessions",
+    "capo_completed_credential_privacy"
+  ],
+  "edge_version": 4,
+  "public_signup_disabled": true,
+  "smtp_pending": true,
+  "users-live-results": {
+    "passed": 7,
+    "cases": [
+      "existing administrator lists current staff without passwords",
+      "admin manual account requires a new password before data access and respects its role",
+      "auditor manual account requires a new password before data access and respects its role",
+      "direction manual account requires a new password before data access and respects its role",
+      "deactivation immediately blocks the existing JWT",
+      "temporary reset revokes old sessions and requires a fresh password",
+      "staff status persists without exposing password material"
+    ],
+    "new_synthetic_accounts": 3,
+    "existing_accounts_reset": false,
+    "plaintext_credentials_written": false,
+    "project_ref": "pvbrrjaceohzievqhqjp"
+  },
+  "users-public-browser-results": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "passed": 3,
+    "cases": [
+      "administrator creates a real private staff account from the HTTPS sidebar and receives its secret once",
+      "mobile staff login changes the temporary password, establishes a fresh session and honors Auditor restrictions",
+      "administrator deactivates the new account from the UI and the already-open mobile workspace is locked"
+    ],
+    "new_account_deactivated": true,
+    "existing_accounts_reset": false,
+    "physical_android": false,
+    "credentials_encrypted_only": true
+  },
+  "users-test-cleanup": {
+    "additional_synthetic_accounts_deactivated": 4,
+    "base_acceptance_accounts_unchanged": true,
+    "accounts_deleted": false
+  },
+  "users-final-smoke": {
+    "version": "2.0.0-rc.3",
+    "staff_list_from_https": true,
+    "mobile_page_overflow": false,
+    "synthetic_tests_inactive": true
+  },
+  "public-candidate-integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "public-candidate-install-results": {
+    "candidate": "CAPO 2.0 acceptance",
+    "passed": 6,
+    "cases": [
+      "candidate title and metadata",
+      "stable installed identity",
+      "Chrome installability checks",
+      "definitive icon routes",
+      "offline login shell reload",
+      "secure HTTPS context"
+    ],
+    "physical_android": false,
+    "remote_api_requests": false,
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/"
+  },
+  "public-candidate-update-results": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "public_update_check": true,
+    "candidate_identity_verified": true,
+    "originals_and_data_preserved": true,
+    "physical_android": false
+  },
+  "candidate-published": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "1304259d89bbdcf74158310e7d528048ef49c4d4",
+    "definitive": false
+  }
+}

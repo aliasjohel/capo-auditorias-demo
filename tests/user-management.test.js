@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeAdminHandler} from '../supabase/functions/capo-admin/handler.js';
+const admin='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002',branch='20000000-0000-4000-8000-000000000001';
+const origin='https://capo.example.test',url='https://pvbrrjaceohzievqhqjp.supabase.co';
+function fixture(role='admin',expired=false){
+ const calls=[],members=[{user_id:admin,display_name:'Administrador Prueba',role,active:true},{user_id:other,display_name:'Auditor Prueba',role:'auditor',active:true}];
+ const tables={capo_members:members,capo_branch_access:[],capo_records:[{kind:'branch',id:branch,deleted:false}]};
+ const caller={auth:{getUser:async()=>({data:{user:{id:admin}},error:null})},from:table=>{
+  let rows=tables[table];const q={select:()=>q,eq:(k,v)=>{rows=rows.filter(r=>r[k]===v);return q;},order:()=>q,range:(a,b)=>{rows=rows.slice(a,b+1);return q;},single:async()=>({data:rows[0]||null,error:rows.length===1?null:{code:'missing'}}),then:(resolve,reject)=>Promise.resolve({data:rows,error:null}).then(resolve,reject)};return q;
+ },rpc:async(name,args)=>{calls.push({name,args});return name==='capo_access_state'?{data:{required:role!=='admin',expired,version:1,session_id:admin}}:{data:null};}};
+ const server={auth:{admin:{
+  createUser:async args=>{calls.push({name:'create',args});return {data:{user:{id:other}}};},
+  updateUserById:async(target,args)=>{calls.push({name:'update',target,args});return {data:{user:{id:target}}};},
+  getUserById:async id=>({data:{user:{id,email:'synthetic@example.test',user_metadata:{first_name:'Nombre',last_name:'Apellido'}}}}),
+ }},rpc:async(name,args)=>{calls.push({name:args.operation,args});return {data:args.operation==='inventory'?[{user_id:other,required:true,expires_at:'2099-01-01T00:00:00Z'}]:{required:true,expires_at:'2099-01-01T00:00:00Z',version:1,fingerprint:'a'.repeat(64)}};}};
+ const handler=makeAdminHandler({getEnv:k=>({CAPO_ALLOWED_ORIGIN:origin,CAPO_APP_URL:origin+'/capo/',SUPABASE_URL:url,SUPABASE_ANON_KEY:'public',SUPABASE_SERVICE_ROLE_KEY:'secret-only'})[k],createClient:(_,key)=>key==='secret-only'?server:caller});
+ return {calls,handler};
+}
+const request=body=>new Request(origin+'/capo-admin',{method:'POST',headers:{Origin:origin,Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify(body)});
+const create={action:'create',first_name:'Nombre',last_name:'Apellido',email:'synthetic@example.test',role:'auditor',active:true,branches:[{branch_id:branch,can_audit:true,can_report:true}]};
+test('altas manuales: secreto generado en servidor, cambio requerido antes de permisos y respuesta no cacheable',async()=>{
+ const f=fixture(),r=await f.handler(request(create)),value=await r.json();assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');assert.match(value.temporary_password,/^[0-9a-f]{48}$/);
+ assert.ok(f.calls.findIndex(c=>c.name==='issue')<f.calls.findIndex(c=>c.name==='capo_set_member'));
+ assert.equal(f.calls.find(c=>c.name==='create').args.user_metadata.first_name,'Nombre');
+ assert.equal(f.calls.find(c=>c.name==='issue').args.fingerprint.length,64);
+ assert.ok(!JSON.stringify(f.calls.find(c=>c.name==='issue')).includes(value.temporary_password));
+});
+test('roles ajenos y cambios propios se rechazan antes de mutar Auth',async()=>{
+ for(const role of ['auditor','direction']){const f=fixture(role);for(const action of ['list','create','reset-password'])assert.equal((await f.handler(request({...create,action,target:other}))).status,403);assert.equal(f.calls.length,0);}
+ const f=fixture();assert.equal((await f.handler(request({...create,action:'reset-password',target:admin}))).status,403);assert.equal(f.calls.length,0);
+});
+test('listado devuelve estado y correo, nunca contraseñas o huellas temporales',async()=>{
+ const f=fixture(),r=await f.handler(request({action:'list'})),body=await r.json();assert.equal(r.status,200);assert.equal(body.users.length,2);assert.equal(body.users[1].status,'Cambio de contraseña pendiente');assert.ok(!JSON.stringify(body).includes('fingerprint'));assert.ok(!JSON.stringify(body).includes('temporary_password'));
+});
+test('permisos se validan antes del alta; Dirección nunca recibe can_audit',async()=>{
+ const invalid=fixture();assert.equal((await invalid.handler(request({...create,branches:[{...create.branches[0],branch_id:other}]}))).status,400);assert.equal(invalid.calls.length,0);
+ const direction=fixture();assert.equal((await direction.handler(request({...create,role:'direction'}))).status,200);assert.equal(direction.calls.find(c=>c.name==='capo_set_member').args.branches[0].can_audit,false);
+});
+test('rotación bloquea sesiones antes de cambiar contraseña; cambio propio vencido se rechaza',async()=>{
+ const f=fixture(),r=await f.handler(request({action:'reset-password',target:other}));assert.equal(r.status,200);assert.ok(f.calls.findIndex(c=>c.name==='issue')<f.calls.findIndex(c=>c.name==='update'));
+ const expired=fixture('auditor',true);assert.equal((await expired.handler(request({action:'complete-password',password:'new-synthetic-password'}))).status,403);assert.equal(expired.calls.filter(c=>c.name==='update').length,0);
+});

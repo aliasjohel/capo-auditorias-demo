@@ -8,6 +8,7 @@ async function mock(context, role = "admin") {
   const records = [];
   const branchAccess = [];
   const files = new Map();
+  const managed=[{id:user,first_name:'Admin',last_name:'Prueba',display_name:'Admin Prueba',email:'admin@example.test',role:'admin',active:true,branches:[],status:'Activo',last_sign_in_at:null}];
   await context.routeWebSocket(/supabase\.co/, (ws) => ws.close());
   await context.route("https://**/*", async (route) => {
     const req = route.request(),
@@ -26,6 +27,18 @@ async function mock(context, role = "admin") {
       identities: [],
     };
     let value;
+    if(url.pathname==='/functions/v1/capo-admin') {
+      const body=req.postDataJSON();
+      if(role!=='admin'&&body.action!=='complete-password')return route.fulfill({status:403,json:{error:'Administración no autorizada'}});
+      if(body.action==='list')return route.fulfill({status:200,json:{users:managed}});
+      if(body.action==='create'){
+        const u={...body,id:crypto.randomUUID(),display_name:body.first_name+' '+body.last_name,status:'Cambio de contraseña pendiente',temporary_required:true,last_sign_in_at:null};managed.push(u);
+        return route.fulfill({status:200,json:{ok:true,id:u.id,temporary_password:'synthetic-private-temporary-password',temporary_expires_at:'2099-01-01T00:00:00Z'}});
+      }
+      if(body.action==='update'){const u=managed.find(u=>u.id===body.target);Object.assign(u,body,{display_name:body.first_name+' '+body.last_name,status:body.active?'Activo':'Inactivo'});return route.fulfill({status:200,json:{ok:true}});}
+      if(body.action==='reset-password')return route.fulfill({status:200,json:{ok:true,temporary_password:'synthetic-reset-temporary-password',temporary_expires_at:'2099-01-01T00:00:00Z'}});
+      return route.fulfill({status:200,json:{ok:true}});
+    }
     if(url.pathname.startsWith('/storage/v1/object/capo-evidence/')) {
       if(req.method()==='POST') {files.set(url.pathname,{body:req.postDataBuffer(),contentType:req.headers()['content-type']});return route.fulfill({status:200,json:{Key:url.pathname}});}
       const file=files.get(url.pathname);return route.fulfill(file?{status:200,...file}:{status:404,json:{error:'not found'}});
@@ -65,6 +78,7 @@ async function mock(context, role = "admin") {
     else if (url.pathname === "/auth/v1/recover") value = {};
     else if (url.pathname === "/auth/v1/logout")
       return route.fulfill({ status: 204 });
+    else if (url.pathname === "/rest/v1/rpc/capo_access_state") value={required:false};
     else if (url.pathname === "/rest/v1/capo_members")
       value = [
         { user_id: user, display_name: "Cuenta sintética", role, active: true },
@@ -85,8 +99,54 @@ async function mock(context, role = "admin") {
     else throw Error("Solicitud no prevista en prueba local: " + url.pathname);
     return route.fulfill({ status: 200, json: value });
   });
-  return { outbound, records, branchAccess };
+  return { outbound, records, branchAccess, managed };
 }
+test('Gestión de usuarios visible tras Configuración: alta, sucursales, secreto único, edición y cuenta interactiva',async({page,context})=>{
+  const m=await mock(context),id=crypto.randomUUID();m.records.push({kind:'branch',id,revision:1,payload:{id,name:'Sucursal ficticia',active:true}});
+  await page.goto('/');await login(page);
+  const nav=await page.locator('#sidebar nav button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
+  expect(nav[nav.indexOf('Configuración')+1]).toBe('Gestión de usuarios');
+  await page.getByRole('button',{name:'Gestión de usuarios',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Gestión de usuarios',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Crear usuario',exact:true}).click();
+  await page.getByLabel('Nombre',{exact:true}).fill('Persona');await page.getByLabel('Apellido',{exact:true}).fill('Sintética');
+  await page.getByLabel('Correo electrónico',{exact:true}).fill('personal@example.test');
+  await page.getByLabel('Seleccionar todas las sucursales actuales').check();
+  await page.getByRole('button',{name:'Crear usuario y contraseña temporal'}).click();
+  await expect(page.getByRole('dialog')).toContainText('Se muestra una sola vez');
+  expect(await page.getByLabel('Contraseña temporal',{exact:true}).inputValue()).toBe('synthetic-private-temporary-password');
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('synthetic-private-temporary-password');
+  await page.getByRole('button',{name:'Ya la guardé de forma privada'}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const row=page.locator('#users-list tr').filter({hasText:'Persona Sintética'});
+  await expect(row).toContainText('Cambio de contraseña pendiente');expect(m.managed[1].branches[0].can_audit).toBe(true);
+  await row.getByRole('button',{name:'Editar permisos'}).click();
+  await page.getByLabel('Rol',{exact:true}).selectOption('direction');await page.getByLabel('Usuario activo').uncheck();
+  await page.getByRole('button',{name:'Guardar usuario'}).click();await expect(row).toContainText('Inactivo');
+  await page.getByRole('button',{name:'Mi cuenta',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('Administrador');
+  await page.getByRole('button',{name:'Cerrar',exact:true}).click();await page.setViewportSize({width:393,height:851});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});
+test('contraseña temporal exige cambio antes de abrir datos',async({page,context})=>{
+  await mock(context,'auditor');let required=true,opened=false;
+  page.on('request',r=>{if(r.url().includes('/rest/v1/capo_records')&&required)opened=true;});
+  await context.route('**/rest/v1/rpc/capo_access_state',route=>route.fulfill({status:200,json:{required,expired:false,version:1}}));
+  await context.route('**/functions/v1/capo-admin',route=>{expect(route.request().postDataJSON().action).toBe('complete-password');required=false;return route.fulfill({status:200,json:{ok:true}});});
+  await page.goto('/');await page.getByLabel('Correo electrónico').fill('temporary@example.test');await page.getByLabel('Contraseña',{exact:true}).fill('synthetic-temporary');await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Establecer contraseña'})).toBeVisible();expect(opened).toBe(false);
+  await page.getByLabel('Contraseña nueva').fill('new-synthetic-password');await page.getByRole('button',{name:'Guardar contraseña'}).click();
+  await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();expect(required).toBe(false);
+  await expect(page.getByRole('button',{name:'Gestión de usuarios',exact:true})).toHaveCount(0);
+});
+test('textos e indicadores reflejan autenticación, sincronización y error real del servidor',async({page,context})=>{
+  await mock(context);await page.goto('/');await login(page);await expect(page.locator('.connection')).toContainText('Conectado a CAPO · sincronizado');
+  await page.getByRole('button',{name:'Configuración',exact:true}).click();
+  await expect(page.locator('#main')).not.toContainText('Modo local sin autenticación');await expect(page.locator('#main')).not.toContainText('ADMINISTRACIÓN LOCAL');
+  await page.getByRole('button',{name:'Inicio',exact:true}).click();await expect(page.locator('#main')).not.toContainText('los datos se guardan solo en este dispositivo');
+  await context.setOffline(true);await expect(page.locator('.connection')).toContainText('Sin conexión');
+  await context.route('**/rest/v1/capo_records*',route=>route.fulfill({status:503,json:{message:'unavailable'}}));
+  await context.setOffline(false);await expect(page.locator('.connection')).toContainText('No se pudo verificar CAPO',{timeout:20000});
+});
 test('Administrador conserva navegación, catálogos e importación Excel de 1.3',async({page,context})=>{
   const m=await mock(context);await page.goto('/');await login(page);
   for(const name of ['Inicio','Iniciar control','Auditorías en curso','Cronograma e historial','Informes','Configuración','Copias de seguridad'])await expect(page.getByRole('button',{name,exact:true}).first()).toBeVisible();

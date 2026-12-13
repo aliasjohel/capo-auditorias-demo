@@ -16,6 +16,7 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   Settings,
+  Users,
   DatabaseBackup,
   Search,
   Plus,
@@ -106,6 +107,7 @@ const icons = {
   CalendarDays,
   ChartNoAxesCombined,
   Settings,
+  Users,
   DatabaseBackup,
   Search,
   Plus,
@@ -207,6 +209,7 @@ async function boot() {
     ["history", "Cronograma e historial", "calendar-days"],
     ["reports", "Informes", "chart-no-axes-combined"],
     ["settings", "Configuración", "settings"],
+    ...(cloud ? [["users", "Gestión de usuarios", "users"]] : []),
     ["backup", "Copias de seguridad", "database-backup"],
   ];
   function audit() {
@@ -362,7 +365,7 @@ async function boot() {
 
   function render() {
     if (cloud) {
-      if ((cloud.profile.role !== 'admin' && page === 'settings') || (cloud.profile.role === 'direction' && ['new','audit'].includes(page))) page='home';
+      if ((cloud.profile.role !== 'admin' && ['settings','users'].includes(page)) || (cloud.profile.role === 'direction' && ['new','audit'].includes(page))) page='home';
       cloud.store.hold = page === 'audit' && activeId ? `audit:${activeId}` : null;
     }
     const title =
@@ -370,10 +373,11 @@ async function boot() {
         ? "Auditoría en curso"
         : routes.find((r) => r[0] === page)?.[1] || "CAPO";
     $("#app").innerHTML =
-      `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="Icono CAPO"></span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && data.audits.some((a) => a.status === "draft") ? `<b>${data.audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span><span class="top-avatar">AU</span></div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : backup()}</main><footer><span>CAPO v1.3.1 DEMO · demo.4 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
+      `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="Icono CAPO"></span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.filter(([id])=>id!=="users"||cloud?.profile.role==="admin").map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && data.audits.some((a) => a.status === "draft") ? `<b>${data.audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span>${cloud ? '<button type="button" class="top-avatar" data-action="account" aria-label="Mi cuenta">AU</button>' : '<span class="top-avatar">AU</span>'}</div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : page === "users" ? '<div id="users-root"></div>' : backup()}</main><footer><span>CAPO v1.3.1 DEMO · demo.4 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
     decorate();
     updateSave();
     cloud?.decorate();
+    if(page==='users')cloud?.mountUsers($('#users-root')).catch(e=>toast(e.message,true));
   }
   function heading(eyebrow, title, subtitle, actions = "") {
     return `<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${subtitle}</p></div><div class="heading-actions">${actions}</div></div>`;
@@ -866,6 +870,7 @@ async function boot() {
       id = el.dataset.id;
     try {
       cloud?.assertAction(action);
+      if(action==='account'){cloud?.showAccount();return;}
       if (action === "report-videos") {
         await exportVideos(lastReport || []);
         toast("Videos originales descargados.");
@@ -1293,6 +1298,7 @@ async function boot() {
     }
   });
   document.addEventListener("submit", async (e) => {
+    if (e.target.closest('#users-root')) return;
     e.preventDefault();
     const form = e.target;
     if (form.dataset.busy) return;
@@ -1690,6 +1696,7 @@ async function boot() {
     toast("Respaldo restaurado sin duplicar identificadores.");
   }
   function updateConnection() {
+    if(cloud){cloud.updateConnection();return;}
     const el = $(".connection");
     if (el) {
       el.className = `connection ${navigator.onLine ? "" : "offline"}`;
@@ -1718,13 +1725,14 @@ async function boot() {
     }
   });
   render();
-  cloud?.attach({flush:async()=>{await saveQueue;if(pendingMedia || saving || saveError)throw Error('Esperá a que terminen de guardarse los cambios y evidencias.');},refresh:async()=>{
+  cloud?.attach({navigate:async(target)=>{await saveQueue;page=target;render();},flush:async()=>{await saveQueue;if(pendingMedia || saving || saveError)throw Error('Esperá a que terminen de guardarse los cambios y evidencias.');},refresh:async()=>{
     // Keep the editor/form object stable while the user signs, types or saves.
     // Realtime still updates the store and panel; revoked access is handled by
     // the engine's authorization lock, independently of this UI refresh.
+    if(page==='users'&&cloud.profile.role!=='admin'){page='home';render();return;}
     const queue = saveQueue, visible = data;
     await queue;
-    const editing = () => page === 'audit' || document.getElementById('modal').open ||
+    const editing = () => ['audit','users'].includes(page) || document.getElementById('modal').open ||
       document.activeElement?.matches('input,textarea,select');
     if (pendingMedia || saving || editing() || saveQueue !== queue || data !== visible) return;
     const fresh = await readData();

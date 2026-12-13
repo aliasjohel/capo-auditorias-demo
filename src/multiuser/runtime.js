@@ -22,6 +22,7 @@ import { verifyVideoIntegrity } from "../video.js";
 import { download } from "../export.js";
 import { validateRecovery } from "./recovery.js";
 import { CANDIDATE_RELEASE } from './release.js';
+import {mountUsers} from './users.js';
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -31,6 +32,7 @@ const esc = (s) =>
       ],
   );
 const labels = {
+  checking: "Verificando conexión",
   synced: "Sincronizado",
   syncing: "Sincronizando",
   pending: "Pendiente de sincronización",
@@ -126,20 +128,46 @@ export async function enterWorkspace() {
         }
       };
     });
-  if (recovery || new URL(location.href).searchParams.get("reset") === "1") {
+  let temporaryState = null;
+  if (navigator.onLine) {
+    const check = await client.rpc('capo_access_state');
+    if (check.error) {
+      root.innerHTML='<main class="card padded auth-card"><h1>No se pudo verificar el acceso a CAPO</h1><p>Revisá la conexión o consultá al administrador. Los datos locales se conservan.</p><button id="access-retry">Reintentar</button><button id="access-logout">Cambiar cuenta</button></main>';
+      root.querySelector('#access-retry').onclick=()=>location.reload();
+      root.querySelector('#access-logout').onclick=async()=>{await client.auth.signOut({scope:'local'});location.reload();};
+      await new Promise(()=>{});
+    }
+    temporaryState = check.data;
+  }
+  if (temporaryState?.expired) {
+    root.innerHTML='<main class="card padded auth-card"><h1>Contraseña temporal vencida</h1><p>Solicitá una nueva al administrador. No se habilita el acceso a los datos.</p><button id="expired-logout">Volver al acceso</button></main>';
+    root.querySelector('button').onclick=async()=>{await client.auth.signOut({scope:'local'});location.reload();};
+    await new Promise(()=>{});
+  }
+  if (temporaryState?.required || recovery || new URL(location.href).searchParams.get("reset") === "1") {
     await new Promise((resolve) => {
       root.innerHTML =
-        '<main class="card padded auth-card"><h1>Establecer contraseña</h1><form id="capo-password"><label>Contraseña nueva<input name="password" type="password" minlength="12" autocomplete="new-password" required></label><button class="primary">Guardar contraseña</button><p role="status"></p></form></main>';
+        '<main class="card padded auth-card"><h1>Establecer contraseña</h1><form id="capo-password"><label>Contraseña nueva<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><button class="primary">Guardar contraseña</button><button type="button" id="password-logout" class="secondary">Volver al acceso</button><p role="status"></p></form></main>';
       const f = document.getElementById("capo-password");
+      f.querySelector('#password-logout').onclick=async()=>{await client.auth.signOut({scope:'local'});location.reload();};
       f.onsubmit = async (e) => {
         e.preventDefault();
+        const submit=f.querySelector('button.primary');submit.disabled=true;
         try {
-          await newPassword(client, f.password.value);
+          if (temporaryState?.required) {
+            const result=await client.functions.invoke('capo-admin',{body:{action:'complete-password',password:f.password.value}});
+            if(result.error||!result.data?.ok) {
+              let detail='No se pudo confirmar el cambio de contraseña.';
+              if(result.error?.context)try{detail=(await result.error.context.json()).error||detail;}catch{}
+              throw Error(detail);
+            }
+            current = await signIn(client, current.user.email, f.password.value);
+          } else await newPassword(client, f.password.value);
           history.replaceState({}, "", redirect);
           resolve();
         } catch (err) {
           f.querySelector("[role=status]").textContent = err.message;
-        }
+        } finally { submit.disabled=false; }
       };
     });
   }
@@ -183,7 +211,7 @@ export async function enterWorkspace() {
     usage = null,
     notice = "",
     status = {
-      state: navigator.onLine ? "pending" : "offline",
+      state: navigator.onLine ? "checking" : "offline",
       pending: (await store.get()).pending.length,
       conflicts: 0,
     };
@@ -225,6 +253,7 @@ export async function enterWorkspace() {
     }
   }
   function renderPanel() {
+    connectionDisplay();
     const expanded = panel.querySelector("details")?.open || false;
     panel.innerHTML = `<details><summary>${esc(labels[status.state])} · ${status.pending} pendiente(s)${status.conflicts ? ` · ${status.conflicts} conflicto(s)` : ""}</summary><p>${esc(store.profile.display_name)} · ${esc({ admin: "Administrador", auditor: "Auditor", direction: "Dirección" }[store.profile.role])}</p><p>${esc(status.error || notice)}</p><p>Los cambios pendientes se conservan al cerrar sesión. Offline: solo información autorizada previamente, durante un máximo de 8 horas desde su verificación.</p><button id="capo-retry" class="secondary">Reintentar sincronización</button> <button id="capo-conflicts" class="secondary">Revisar conflictos</button> <button id="capo-logout" class="secondary">Cerrar sesión</button>${store.profile.role === "admin" ? '<button id="capo-users" class="secondary">Administrar usuarios</button> <button id="capo-migrate" class="secondary">Migrar respaldo local</button> <button id="capo-remote-backup" class="secondary">Exportar respaldo remoto</button>' : ""}</details>`;
     panel.querySelector("#capo-retry").onclick = () => engine.run();
@@ -361,77 +390,21 @@ export async function enterWorkspace() {
         }),
     );
   }
-  async function users() {
-    try {
-      const { data, error } = await client.from("capo_members").select("*");
-      if (error) throw error;
-      const access = await client.from("capo_branch_access").select("*");
-      if (access.error) throw access.error;
-      const branches = (await store.read()).branches;
-      const d = dialog(
-        "Usuarios autorizados",
-        `<p>Sin registro público. La invitación y los cambios de cuenta requieren validación del servidor.</p><form id="capo-user-form"><label>Colaborador<select name="target"><option value="">Invitar nueva cuenta</option>${data
-          .filter((m) => m.user_id !== current.user.id)
-          .map(
-            (m) =>
-              `<option value="${m.user_id}">${esc(m.display_name)} · ${m.active ? "Activo" : "Inactivo"}</option>`,
-          )
-          .join(
-            "",
-          )}</select></label><label>Nombre<input name="display" maxlength="200" required></label><label>Correo (solo invitaciones)<input name="email" type="email"></label><label>Perfil<select name="role"><option value="auditor">Auditor</option><option value="direction">Dirección</option><option value="admin">Administrador</option></select></label><label><input type="checkbox" name="active" checked>Cuenta activa</label><fieldset><legend>Sucursales autorizadas</legend>${branches.map((b) => `<fieldset><legend>${esc(b.name)}</legend><label><input type="checkbox" name="branches" value="${b.id}">Consultar sucursal</label><label><input type="checkbox" name="audit:${b.id}">Permitir auditorías</label><label><input type="checkbox" name="report:${b.id}">Permitir informes</label></fieldset>`).join("")}<p>Para auditores, las sucursales seleccionadas permiten iniciar controles; Dirección tiene solo lectura.</p></fieldset><button class="primary">Guardar permisos / enviar invitación</button></form>`,
-      );
-      const f = d.querySelector("form");
-      f.elements.target.onchange = () => {
-        const member = data.find((m) => m.user_id === f.elements.target.value);
-        f.elements.display.value = member?.display_name || "";
-        f.elements.role.value = member?.role || "auditor";
-        f.elements.active.checked = member?.active ?? true;
-        f.elements.email.disabled = !!member;
-        f.querySelectorAll("[name=branches]").forEach((b) => {
-          const permission = access.data.find(
-            (a) => a.user_id === member?.user_id && a.branch_id === b.value,
-          );
-          b.checked = !!permission;
-          f.elements[`audit:${b.value}`].checked = !!permission?.can_audit;
-          f.elements[`report:${b.value}`].checked = !!permission?.can_report;
-        });
-      };
-      f.onsubmit = async (e) => {
-        e.preventDefault();
-        const button = f.querySelector("button");
-        button.disabled = true;
-        try {
-          const fields = new FormData(f);
-          const result = await client.functions.invoke("capo-admin", {
-            body: {
-              target: fields.get("target") || null,
-              email: fields.get("email"),
-              display: fields.get("display"),
-              role: fields.get("role"),
-              active: fields.has("active"),
-              branches: fields.getAll("branches").map((branch_id) => ({
-                branch_id,
-                can_audit:
-                  fields.get("role") === "auditor" &&
-                  fields.has(`audit:${branch_id}`),
-                can_report: fields.has(`report:${branch_id}`),
-              })),
-            },
-          });
-          if (result.error) throw result.error;
-          d.querySelector("#cloud-message").textContent =
-            "Operación confirmada por el servidor.";
-        } catch (err) {
-          d.querySelector("#cloud-message").textContent =
-            "No se confirmó el cambio: " + err.message;
-        } finally {
-          button.disabled = false;
-        }
-      };
-    } catch (err) {
-      notice = err.message;
-      renderPanel();
+  async function users() { if(store.profile.role==='admin') await hooks.navigate?.('users'); }
+  async function adminRequest(body) {
+    if(store.profile.role!=='admin'||!navigator.onLine)throw Error('Gestión de usuarios requiere Administrador y conexión con CAPO.');
+    const result=await client.functions.invoke('capo-admin',{body});
+    if(result.error||result.data?.error){
+      let message=result.data?.error||'No se confirmó la operación con CAPO.';
+      if(result.error?.context)try{message=(await result.error.context.json()).error||message;}catch{}
+      throw Error(message);
     }
+    return result.data;
+  }
+  function connectionDisplay(){
+    const header=document.querySelector('.connection');if(!header)return;
+    const text=!navigator.onLine?'Sin conexión · guardado local':status.state==='syncing'?'Sincronizando con CAPO…':status.state==='error'?'No se pudo verificar CAPO · cambios locales conservados':status.state==='synced'?'Conectado a CAPO · sincronizado':status.state==='conflict'?'Conectado a CAPO · conflicto pendiente':['offline','checking'].includes(status.state)?'Conexión pendiente de verificar':'Conectado a CAPO · cambios pendientes';
+    header.classList.toggle('offline',!navigator.onLine||status.state==='error');header.textContent=text;
   }
   async function migrate() {
     const d = dialog(
@@ -535,6 +508,17 @@ export async function enterWorkspace() {
   renderPanel();
   return {
     store,
+    updateConnection: connectionDisplay,
+    async mountUsers(root) {
+      if(store.profile.role!=='admin')return;
+      await hooks.flush?.();
+      await engine.run();
+      await mountUsers(root,{request:adminRequest,currentUser:current.user.id,branches:(await store.read()).branches});
+    },
+    showAccount(){
+      const d=dialog('Mi cuenta',`<p>${esc(store.profile.display_name)}</p><p>${esc(current.user.email)}</p><p>${esc({admin:'Administrador',auditor:'Auditor',direction:'Dirección'}[store.profile.role])}</p><button id="account-logout" class="secondary">Cerrar sesión</button>`);
+      d.querySelector('#account-logout').onclick=logout;
+    },
     get profile() {
       return store.profile;
     },
@@ -563,6 +547,7 @@ export async function enterWorkspace() {
     assertAction(action) {
       const view = new Set([
         "nav",
+        "account",
         "menu",
         "close-modal",
         "detail",
@@ -633,6 +618,12 @@ export async function enterWorkspace() {
       engine.start();
     },
     decorate() {
+      connectionDisplay();
+      for(const node of document.querySelectorAll("#main .eyebrow"))if(node.textContent==='ADMINISTRACIÓN LOCAL')node.textContent='ADMINISTRACIÓN DE CAPO';
+      for(const p of document.querySelectorAll("#main p")){
+        if(/Modo local sin autenticación/.test(p.textContent))p.textContent='Administración protegida por autenticación, rol y permisos de servidor. Solo Administradores gestionan catálogos y usuarios.';
+        if(/los datos se guardan solo en este dispositivo/i.test(p.textContent))p.textContent='Los cambios se guardan en este dispositivo y se sincronizan con CAPO cuando hay conexión y permisos. Conservá respaldos externos.';
+      }
       const banner = document.querySelector(".demo-banner");
       if (banner)
         banner.textContent =
@@ -648,7 +639,7 @@ export async function enterWorkspace() {
       if (local) local.textContent = "Espacio de CAPO · Cuenta individual";
       if (store.profile.role !== "admin")
         document
-          .querySelectorAll("[data-page=settings]")
+          .querySelectorAll("[data-page=settings],[data-page=users]")
           .forEach((b) => (b.hidden = true));
       if (store.profile.role === "direction")
         document
