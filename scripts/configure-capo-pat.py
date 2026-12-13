@@ -1,0 +1,386 @@
+"""CAPO only. Encrypted Windows PAT + read-only API/MCP acceptance.
+
+Never pass a token as an argument. --headers is an internal, piped Codex helper.
+"""
+import argparse
+from datetime import datetime, timezone
+import getpass
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import ssl
+import subprocess
+import sys
+import tempfile
+import unicodedata
+import urllib.error
+import urllib.request
+
+REF = 'pvbrrjaceohzievqhqjp'
+ORG = 'htwovomlnqzstbedmrsr'
+NAME = 'supabase-capo'
+MCP = f'https://mcp.supabase.com/mcp?project_ref={REF}&read_only=true&features=database,docs'
+PROJECT_API = f'https://api.supabase.com/v1/projects/{REF}'
+QUERY_API = PROJECT_API + '/database/query'
+PRIVATE = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData/Local'))) / 'CAPO-Codex'
+TOKEN_FILE = PRIVATE / 'capo-desarrollo.dpapi'
+PYTHON = Path(sys.executable).resolve()
+CONFIG = Path.home() / '.codex/config.toml'
+STEP_HASH = '3fb9844eb30a3d1c64ef3aa0d09dc099940fda3b75ce8c51fb8c29771879f245'
+STEP_DATE = datetime.fromisoformat('2026-12-12T19:32:15.981555+00:00')
+METADATA_SQL = """select jsonb_build_object(
+ 'step_01',(select jsonb_build_object('step',i.step,'project_ref',i.project_ref,'code_sha256',i.code_sha256,'applied_at',i.applied_at) from capo_private.install_steps i where i.step='01'),
+ 'steps',(select jsonb_agg(i.step order by i.step) from capo_private.install_steps i),
+ 'rls',(select jsonb_object_agg(c.relname,c.relrowsecurity) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('capo_activity','capo_branch_access','capo_members','capo_operations','capo_records')),
+ 'counts',jsonb_build_object('members',(select count(*) from public.capo_members),'records',(select count(*) from public.capo_records),'operations',(select count(*) from public.capo_operations),'activity',(select count(*) from public.capo_activity))
+) as verification"""
+
+
+class SafeError(Exception):
+    pass
+
+
+def backend():
+    here = Path(__file__).resolve().parent
+    source = here / 'capo_config_private.py'
+    if not source.exists():
+        source = here / 'configure-capo-mcp.py'
+    spec = importlib.util.spec_from_file_location('capo_config_private', source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def validate_token(token):
+    # Prefix rejects legacy/global PAT format, but project scope is confirmed in Dashboard.
+    if not re.fullmatch(r'sbp_fc[A-Za-z0-9_.=\-]{20,8192}', token):
+        raise SafeError('Se requiere el PAT restringido sbp_fc…; no un token Legacy, Client Secret o clave API.')
+
+
+def powershell_private(command, extra_env):
+    env = dict(os.environ, **extra_env)
+    env['PSModulePath'] = str(Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/Modules')
+    result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+                            env=env, capture_output=True, timeout=30, creationflags=0x08000000)
+    if result.returncode:
+        raise SafeError('Windows no permitió proteger los archivos privados. No se utilizará texto plano como alternativa.')
+
+
+def protect_private_directory(directory):
+    if directory.is_symlink():
+        raise SafeError('La carpeta privada no puede ser un enlace.')
+    directory.mkdir(parents=True, exist_ok=True)
+    powershell_private("""$ErrorActionPreference='Stop'
+$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$acl=New-Object System.Security.AccessControl.DirectorySecurity
+$acl.SetOwner($sid)
+$acl.SetAccessRuleProtection($true,$false)
+$inherit=[System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+$propagate=[System.Security.AccessControl.PropagationFlags]::None
+$rule=New-Object System.Security.AccessControl.FileSystemAccessRule($sid,'FullControl',$inherit,$propagate,'Allow')
+$acl.AddAccessRule($rule)
+$system=New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
+$rule=New-Object System.Security.AccessControl.FileSystemAccessRule($system,'FullControl',$inherit,$propagate,'Allow')
+$acl.AddAccessRule($rule)
+Set-Acl -LiteralPath $env:CAPO_PRIVATE_DIRECTORY -AclObject $acl
+""", {'CAPO_PRIVATE_DIRECTORY': str(directory)})
+
+
+def atomic_private(path, content):
+    if path.is_symlink():
+        raise SafeError('No se reemplazan enlaces en la carpeta privada.')
+    fd, temporary = tempfile.mkstemp(prefix='.capo-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def install_runtime():
+    protect_private_directory(PRIVATE)
+    module = backend()
+    atomic_private(PRIVATE / 'capo_config_private.py', Path(module.__file__).read_bytes())
+    source = Path(__file__).resolve()
+    target = PRIVATE / 'pat_runtime.py'
+    if source != target.resolve():
+        atomic_private(target, source.read_bytes())
+
+
+def store_token(token):
+    validate_token(token)
+    module = backend()
+    payload = json.dumps({'project_ref': REF, 'token': token, 'label': 'CAPO-desarrollo',
+                          'saved_at': datetime.now(timezone.utc).isoformat(),
+                          'reported_lifetime_days': 90}).encode('utf-8')
+    cipher = module.dpapi(payload)
+    if module.dpapi(cipher, decrypt=True) != payload:
+        raise SafeError('No se pudo comprobar el cifrado; no se guardó el PAT.')
+    if TOKEN_FILE.exists():
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+        atomic_private(PRIVATE / f'previous-pat-{stamp}.dpapi', TOKEN_FILE.read_bytes())
+    atomic_private(TOKEN_FILE, cipher)
+
+
+def load_token():
+    record = json.loads(backend().dpapi(TOKEN_FILE.read_bytes(), decrypt=True))
+    if record.get('project_ref') != REF:
+        raise SafeError('La credencial cifrada está ligada a otro proyecto.')
+    token = record.get('token', '')
+    validate_token(token)
+    return token
+
+
+def helper_command():
+    return subprocess.list2cmdline([str(PYTHON), '-X', 'utf8', str(PRIVATE / 'pat_runtime.py'), '--headers'])
+
+
+def build_pat_config(original, enabled=False):
+    module = backend()
+    old = module.parse(original)
+    previous = old.get('mcp_servers', {}).get(NAME, {})
+    if previous.get('url') not in (module.URL, MCP):
+        raise SafeError('La URL actual de supabase-capo no coincide; se requiere revisión.')
+    allowed = {'url', 'enabled', 'scopes', 'oauth', 'http_headers_helper', 'enabled_tools'}
+    if set(previous) - allowed:
+        raise SafeError('CAPO tiene otras fuentes de credenciales o ajustes desconocidos; no se cambia nada.')
+    if set(previous.get('oauth', {})) - {'client_id', 'client_secret', 'callback_url', 'callback_port'}:
+        raise SafeError('Hay ajustes OAuth desconocidos; no se cambia nada.')
+    text = original.decode('utf-8-sig')
+    ranges = []
+    for match in module.HEADER.finditer(text):
+        next_header = module.ANY_HEADER.search(text, match.end())
+        ranges.append((match.start(), next_header.start() if next_header else len(text)))
+    if not ranges or len(ranges) > 2:
+        raise SafeError('No se reconoce la entrada CAPO; se cancela sin tocar otras conexiones.')
+    desired = {'url': MCP, 'enabled': enabled, 'http_headers_helper': helper_command(),
+               'enabled_tools': ['execute_sql', 'list_tables', 'list_extensions', 'list_migrations', 'search_docs']}
+    nl = '\r\n' if '\r\n' in text else '\n'
+    block = nl.join([f'[mcp_servers.{NAME}]'] + [f'{key} = {json.dumps(value, ensure_ascii=False)}' for key, value in desired.items()] + ['', ''])
+    result = text
+    for start, end in reversed(ranges):
+        result = result[:start] + (block if start == ranges[0][0] else '') + result[end:]
+    updated = (b'\xef\xbb\xbf' if original.startswith(b'\xef\xbb\xbf') else b'') + result.encode('utf-8')
+    parsed = module.parse(updated)
+    if parsed.get('mcp_servers', {}).get(NAME) != desired or module.without_capo(old) != module.without_capo(parsed):
+        raise SafeError('Falló la comprobación de aislamiento; no se cambia nada.')
+    return updated
+
+
+def configure_connection(enabled=False):
+    module = backend()
+    original = CONFIG.read_bytes()
+    updated = build_pat_config(original, enabled)
+    if updated != original:
+        module.save_config(CONFIG, original, updated)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def request_json(url, method, token, payload=None, extra_headers=None):
+    if url not in (MCP, PROJECT_API, QUERY_API):
+        raise SafeError('Destino no autorizado: se bloqueó la petición.')
+    headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/json, text/event-stream',
+               'Content-Type': 'application/json', 'User-Agent': 'CAPO-local-readonly-check/1'}
+    if extra_headers:
+        # Only MCP transport metadata, never a new origin or authentication source.
+        headers.update({k: v for k, v in extra_headers.items() if k in ('Mcp-Session-Id', 'MCP-Protocol-Version')})
+    data = json.dumps(payload).encode('utf-8') if payload is not None else None
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    try:
+        with opener.open(request, timeout=40) as response:
+            raw = response.read(2_000_001)
+            response_headers = dict(response.headers)
+    except urllib.error.HTTPError as error:
+        if url == PROJECT_API and error.code == 403:
+            raise SafeError('HTTP 403 al verificar identidad: revisar Project settings / Read only para CAPO, sin ampliar el alcance.') from None
+        raise SafeError(f'HTTP {error.code} en una comprobación de lectura de CAPO; no se muestran respuestas ni credenciales.') from None
+    except (OSError, urllib.error.URLError):
+        raise SafeError('Error de red/TLS. No se desactivó la validación HTTPS ni se enviaron credenciales a otro destino.') from None
+    if len(raw) > 2_000_000:
+        raise SafeError('La respuesta superó el límite de lectura esperado.')
+    if not raw:
+        return None, response_headers
+    text = raw.decode('utf-8')
+    if text.lstrip().startswith(('data:', 'event:', ':')):
+        packets = []
+        for chunk in text.replace('\r\n', '\n').split('\n\n'):
+            value = '\n'.join(line[5:].lstrip() for line in chunk.splitlines() if line.startswith('data:'))
+            if value:
+                packets.append(json.loads(value))
+        if not packets:
+            raise SafeError('No se recibió una respuesta MCP válida.')
+        return packets[-1], response_headers
+    return json.loads(text), response_headers
+
+
+def project_identity(token, request=request_json):
+    project, _ = request(PROJECT_API, 'GET', token)
+    project_ref = project.get('ref') or project.get('id')
+    org = project.get('organization_slug') or project.get('organization_id')
+    title = ''.join(c for c in unicodedata.normalize('NFKD', project.get('name', '').lower()) if not unicodedata.combining(c))
+    if project_ref != REF or org != ORG or title.strip() not in ('capo auditorias', 'capo auditorios'):
+        raise SafeError('La identidad del proyecto u organización no coincide. Se bloqueó la conexión.')
+    return {'project_ref': REF, 'organization_slug': org, 'project_name': project['name'],
+            'region': project.get('region'), 'identity_verified': True}
+
+
+def sql_rows(result):
+    if isinstance(result, dict) and isinstance(result.get('structuredContent'), dict):
+        value = result['structuredContent']
+        for key in ('rows', 'result', 'data'):
+            if isinstance(value.get(key), list):
+                return value[key]
+    for content in result.get('content', []):
+        if content.get('type') == 'text':
+            text = content.get('text', '')
+            try:
+                value = json.loads(text)
+                if isinstance(value, list):
+                    return value
+            except ValueError:
+                pass
+            match = re.search(r'\[\s*\{[\s\S]*?\}\s*\]', text)
+            if match:
+                return json.loads(match.group())
+    raise SafeError('La respuesta SQL MCP no tiene el formato de metadatos esperado.')
+
+
+def check_mcp(token, request=request_json):
+    initialize, response_headers = request(MCP, 'POST', token, {
+        'jsonrpc': '2.0', 'id': 1, 'method': 'initialize',
+        'params': {'protocolVersion': '2025-03-26', 'capabilities': {},
+                   'clientInfo': {'name': 'capo-readonly-verification', 'version': '1.0'}}})
+    if not isinstance(initialize, dict) or 'result' not in initialize:
+        raise SafeError('No se pudo inicializar el MCP de CAPO.')
+    transport = {'MCP-Protocol-Version': initialize['result'].get('protocolVersion', '2025-03-26')}
+    for key, value in response_headers.items():
+        if key.lower() == 'mcp-session-id':
+            transport['Mcp-Session-Id'] = value
+    request(MCP, 'POST', token, {'jsonrpc': '2.0', 'method': 'notifications/initialized'}, transport)
+    listing, _ = request(MCP, 'POST', token, {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}}, transport)
+    tools = listing.get('result', {}).get('tools', [])
+    names = [tool.get('name') for tool in tools]
+    if set(names) & {'apply_migration', 'deploy_edge_function', 'create_project', 'update_storage_config', 'run_notebook'}:
+        raise SafeError('El MCP expuso herramientas fuera del modo de lectura esperado.')
+    execute = next((tool for tool in tools if tool.get('name') == 'execute_sql'), None)
+    if execute is None:
+        raise SafeError('MCP no habilitó execute_sql para comprobar lectura.')
+    arguments = {'query': "select current_user as capo_database_role, current_setting('transaction_read_only') as capo_transaction_read_only"}
+    properties = execute.get('inputSchema', {}).get('properties', {})
+    for key in ('project_id', 'project_ref'):
+        if key in properties:
+            arguments[key] = REF
+    result, _ = request(MCP, 'POST', token, {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
+                        'params': {'name': 'execute_sql', 'arguments': arguments}}, transport)
+    if result.get('error') or result.get('result', {}).get('isError'):
+        raise SafeError('Falló la consulta SELECT de comprobación MCP.')
+    rows = sql_rows(result.get('result', {}))
+    if len(rows) != 1:
+        raise SafeError('La consulta MCP devolvió un resultado inesperado.')
+    role = rows[0].get('capo_database_role', '')
+    transaction = rows[0].get('capo_transaction_read_only')
+    if role != 'supabase_read_only_user' and transaction != 'on':
+        raise SafeError('No se confirmó un contexto SQL de solo lectura; conexión deshabilitada.')
+    return {'mcp_read_only_verified': True, 'database_role': role,
+            'transaction_read_only': transaction, 'write_tools_exposed': False}
+
+
+def validate_checkpoint(value):
+    step = value.get('step_01') or {}
+    expected_tables = {'capo_activity', 'capo_branch_access', 'capo_members', 'capo_operations', 'capo_records'}
+    try:
+        applied = datetime.fromisoformat(step.get('applied_at', '').replace('Z', '+00:00'))
+    except ValueError:
+        raise SafeError('No se pudo comprobar la fecha del paso 01.') from None
+    if (step.get('step') != '01' or step.get('project_ref') != REF or step.get('code_sha256') != STEP_HASH
+            or applied != STEP_DATE or value.get('steps') != ['01']):
+        raise SafeError('El registro de instalación no coincide con el paso 01 confirmado; no se repetirá ninguna migración.')
+    rls, counts = value.get('rls', {}), value.get('counts', {})
+    if set(rls) != expected_tables or not all(v is True for v in rls.values()):
+        raise SafeError('Las cinco tablas no presentan el RLS esperado.')
+    if counts != {'members': 0, 'records': 0, 'operations': 0, 'activity': 0}:
+        raise SafeError('Los conteos cambiaron respecto del punto inicial confirmado; revisar sin borrar datos.')
+    return {'step_01_verified': True, 'applied_at': applied.isoformat(), 'rls_tables': 5, 'counts': counts}
+
+
+def verify_remote(token, request=request_json):
+    identity = project_identity(token, request)
+    mcp = check_mcp(token, request)
+    # Fixed SELECT only, read_only=true, no user SQL and no permission-changing fallback.
+    result, _ = request(QUERY_API, 'POST', token, {'query': METADATA_SQL, 'read_only': True})
+    if not isinstance(result, list) or len(result) != 1 or 'verification' not in result[0]:
+        raise SafeError('La API no devolvió el registro de instalación esperado.')
+    value = result[0]['verification']
+    if isinstance(value, str):
+        value = json.loads(value)
+    checkpoint = validate_checkpoint(value)
+    report = dict(identity, **mcp, **checkpoint, verified_at=datetime.now(timezone.utc).isoformat(),
+                  remote_writes=False, migrations_applied=False, connection_write_enabled=False)
+    atomic_private(PRIVATE / 'last-readonly-verification.json', json.dumps(report, ensure_ascii=False, indent=2).encode('utf-8'))
+    return report
+
+
+def summary():
+    capo = backend().parse(CONFIG.read_bytes()).get('mcp_servers', {}).get(NAME, {})
+    return {'connection': NAME, 'project_ref': REF, 'configured_read_only': capo.get('url') == MCP,
+            'connection_enabled': capo.get('enabled', True), 'encrypted_pat_present': TOKEN_FILE.exists(),
+            'helper_configured': capo.get('http_headers_helper') == helper_command(),
+            'oauth_config_present': bool(capo.get('oauth'))}
+
+
+def main():
+    parser = argparse.ArgumentParser(description='CAPO PAT: entrada privada, cifrado Windows y verificación de lectura.')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--prepare', action='store_true', help='Instalar helper privado y preparar SOLO CAPO deshabilitado, sin PAT/red')
+    mode.add_argument('--configure', action='store_true', help='Pedir PAT oculto en terminal local, cifrarlo y verificar lectura')
+    mode.add_argument('--verify', action='store_true', help='Verificar el PAT cifrado mediante consultas de lectura únicamente')
+    mode.add_argument('--headers', action='store_true', help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.headers:
+        if sys.stdout.isatty():
+            raise SafeError('El helper de credenciales no se ejecuta en pantalla.')
+        token = load_token()
+        project_identity(token)
+        sys.stdout.write(json.dumps({'Authorization': 'Bearer ' + token}))
+        return
+    if args.configure and (not sys.stdin.isatty() or not sys.stderr.isatty()):
+        raise SafeError('Introducir el PAT únicamente en una terminal local interactiva, sin tuberías ni chat.')
+    if args.prepare or args.configure:
+        install_runtime()
+        # Validate and isolate the config before any interactive entry.
+        configure_connection(enabled=False)
+    if args.configure:
+        token = getpass.getpass('PAT CAPO-desarrollo (oculto, no Client Secret): ')
+        store_token(token)
+    elif args.verify:
+        token = load_token()
+        configure_connection(enabled=False)
+    if args.configure or args.verify:
+        report = verify_remote(token)
+        configure_connection(enabled=True)
+        del token
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print('CAPO conectado en lectura; no se habilitó escritura ni se aplicaron migraciones.')
+    print(json.dumps(summary(), ensure_ascii=False, indent=2))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except SafeError as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)
+    except (Exception, KeyboardInterrupt):
+        print('Operación detenida sin mostrar credenciales. Revisar el estado con el asistente; no adjuntar archivos privados.', file=sys.stderr)
+        sys.exit(1)

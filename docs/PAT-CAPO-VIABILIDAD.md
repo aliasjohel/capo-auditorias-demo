@@ -1,5 +1,7 @@
 # Decisión de conexión: PAT restringido a CAPO
 
+**Actualización:** el usuario ya generó CAPO-desarrollo (proyecto exclusivo y caducidad declarada de 90 días). El [asistente PAT cifrado y la verificación de lectura](PAT-CAPO-USO-LOCAL.md) están implementados. La configuración local de CAPO está preparada/deshabilitada hasta su entrada privada; el token real no fue recibido ni verificado todavía. Las instrucciones de preparación de abajo describen la evaluación anterior.
+
 Evaluación del 12/12/2026. No se creó ni recibió un token; no se modificó la configuración activa ni se ejecutaron operaciones remotas. Paso SQL 01 confirmado; paso 02 pendiente. No repetir 01 ni ejecutar el esquema completo mediante db push sin reconciliar el avance manual.
 
 Viable según la [documentación oficial de PAT](https://supabase.com/docs/guides/platform/personal-access-tokens): una cuenta con acceso al proyecto puede crear un PAT limitado a ese proyecto y a recursos concretos. El token no amplía el rol Developer. Descartar tokens Legacy/full access. La elección del project_ref en MCP complementa la restricción real del token; no la sustituye.

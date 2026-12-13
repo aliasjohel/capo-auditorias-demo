@@ -58,6 +58,17 @@ test("paquete manual: generación reproducible, fases atómicas, RLS cerrada, re
     await db.exec(
       await readFile(root + "01_verificar_solo_lectura.sql", "utf8"),
     );
+    const patSource = await readFile("scripts/configure-capo-pat.py", "utf8");
+    const metadataSql = patSource.match(/METADATA_SQL = """([\s\S]*?)"""/)[1];
+    await db.exec("begin read only");
+    const metadata = (await db.query(metadataSql)).rows[0].verification;
+    assert.equal(metadata.step_01.step, "01");
+    assert.equal(metadata.step_01.project_ref, "pvbrrjaceohzievqhqjp");
+    assert.deepEqual(metadata.steps, ["01"]);
+    assert.equal(Object.keys(metadata.rls).length, 5);
+    assert.ok(Object.values(metadata.rls).every(value => value === true));
+    assert.deepEqual(metadata.counts, {members: 0, records: 0, operations: 0, activity: 0});
+    await db.exec("rollback");
     // A failure at the end must undo even functions created earlier in this phase.
     await rejectRollback(
       db,
