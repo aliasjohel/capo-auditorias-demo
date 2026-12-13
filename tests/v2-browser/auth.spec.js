@@ -16,7 +16,13 @@ for(const [role,label] of [['admin','Administrador'],['auditor','Auditor'],['dir
 }
 test('cambio de contraseña propio desde Mi cuenta conserva la identidad y vuelve a abrir la sesión',async({page,context})=>{
   await mock(context,'auditor');await page.goto('/');await login(page);await page.locator('.top-avatar[data-action=account]').click();
-  await page.getByLabel('Contraseña actual',{exact:true}).fill('synthetic-password');await page.getByLabel('Contraseña nueva',{exact:true}).fill('new-synthetic-password');await page.getByLabel('Repetir contraseña nueva').fill('new-synthetic-password');
+  await page.getByLabel('Contraseña actual',{exact:true}).fill('synthetic-password');
+  const next=page.getByLabel('Contraseña nueva',{exact:true});
+  await next.fill('abcde');await page.getByLabel('Repetir contraseña nueva').fill('abcde');
+  await page.getByRole('button',{name:'Cambiar contraseña',exact:true}).click();
+  expect(await next.evaluate(input=>input.validity.tooShort)).toBe(true);
+  await expect(page.locator('#capo-account-password')).toBeVisible();
+  await next.fill('abcdef');await page.getByLabel('Repetir contraseña nueva').fill('abcdef');
   await page.getByRole('button',{name:'Cambiar contraseña',exact:true}).click();await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();
   await expect(page.locator('#capo-cloud')).toContainText('Auditor');
 });
@@ -170,7 +176,9 @@ test('contraseña temporal exige cambio antes de abrir datos',async({page,contex
   await context.route('**/functions/v1/capo-admin',route=>{expect(route.request().postDataJSON().action).toBe('complete-password');required=false;return route.fulfill({status:200,json:{ok:true}});});
   await page.goto('/');await page.getByLabel('Correo electrónico').fill('temporary@example.test');await page.getByLabel('Contraseña',{exact:true}).fill('synthetic-temporary');await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Establecer contraseña'})).toBeVisible();expect(opened).toBe(false);
-  await page.getByLabel('Contraseña nueva').fill('new-synthetic-password');await page.getByRole('button',{name:'Guardar contraseña'}).click();
+  const next=page.getByLabel('Contraseña nueva');await next.fill('abcde');await page.getByRole('button',{name:'Guardar contraseña'}).click();
+  expect(await next.evaluate(input=>input.validity.tooShort)).toBe(true);expect(required).toBe(true);expect(opened).toBe(false);
+  await next.fill('123456');await page.getByRole('button',{name:'Guardar contraseña'}).click();
   await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();expect(required).toBe(false);
   await expect(page.getByRole('button',{name:'Gestión de usuarios',exact:true})).toHaveCount(0);
 });

@@ -97,13 +97,13 @@ function makeAdminHandler({ getEnv, createClient }) {
         !body.current_password ||
         body.current_password.length > 1024 ||
         typeof body.password !== "string" ||
-        body.password.length < 12 ||
+        body.password.length < 6 ||
         body.password.length > 128 ||
         body.password === body.current_password
       )
         return response(400, {
           error:
-            "Usá una contraseña nueva de 12 a 128 caracteres, diferente de la actual.",
+            "Usá una contraseña nueva de 6 a 128 caracteres, diferente de la actual.",
         });
       const proof = createClient(PROJECT_URL, key, {
         auth: { persistSession: false, autoRefreshToken: false },
@@ -141,11 +141,11 @@ function makeAdminHandler({ getEnv, createClient }) {
         });
       if (
         typeof body.password !== "string" ||
-        body.password.length < 12 ||
+        body.password.length < 6 ||
         body.password.length > 128
       )
         return response(400, {
-          error: "Usá una contraseña nueva de 12 a 128 caracteres.",
+          error: "Usá una contraseña nueva de 6 a 128 caracteres.",
         });
       const stored = await credential(identity.user.id, "state"),
         hash = await digest(body.password);

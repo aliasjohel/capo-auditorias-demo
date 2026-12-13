@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC5, 13/12/2026:** [Contraseña personal desde seis caracteres, sin composición obligatoria](CONTRASENAS-RC5.md). Sustituye el mínimo de doce indicado en los informes anteriores; mantiene el cambio temporal obligatorio y los límites de intentos.
+
 **RC4, 13/12/2026:** [Mi cuenta para todos los roles, cierre seguro y cambio de usuario móvil](MI-CUENTA-RC4.md). Publicada en el mismo HTTPS; cambio de contraseña propio verificado con Supabase. Android físico sigue pendiente.
 
 **RC3, 13/12/2026:** [Gestión de usuarios visible, altas manuales, contraseñas temporales y pruebas](GESTION-USUARIOS-RC3.md). Mismo enlace HTTPS; correo SMTP sigue pendiente, sin bloquear la administración manual.

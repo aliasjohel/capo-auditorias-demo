@@ -374,7 +374,7 @@ test("Auth: credenciales y recuperación vía proveedor; sin registrar cuentas n
   );
   await recoverPassword(client, " a@example.test ", "https://example.test/");
   await assert.rejects(newPassword(client, "corta"));
-  await newPassword(client, "contraseña-sintética");
+  await newPassword(client, "abcdef");
   assert.equal(calls.length, 3);
   assert.equal(calls[0].email, "a@example.test");
   await assert.rejects(

@@ -57,8 +57,8 @@ export async function recoverPassword(client, email, redirectTo) {
   return "Si la cuenta está autorizada, recibirá las instrucciones para recuperar el acceso.";
 }
 export async function newPassword(client, password) {
-  if (password.length < 12)
-    throw Error("La contraseña debe tener al menos 12 caracteres.");
+  if (password.length < 6)
+    throw Error("La contraseña debe tener al menos 6 caracteres.");
   const { error } = await client.auth.updateUser({ password });
   if (error)
     throw Error(

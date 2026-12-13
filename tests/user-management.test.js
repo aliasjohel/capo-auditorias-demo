@@ -51,3 +51,21 @@ test('cambiar contraseña propia: todos los roles verifican contraseña actual y
   const bad=fixture(role,false,false);assert.equal((await bad.handler(request({action:'change-password',current_password:'incorrect',password:'new-synthetic-password'}))).status,403);assert.equal(bad.calls.filter(c=>c.name==='update').length,0);
  }
 });
+
+test('contraseñas personales: acepta seis caracteres sin composición y rechaza cinco en ambos flujos',async()=>{
+ for(const action of ['complete-password','change-password']){
+  for(const password of ['abcdef','123456','ABCDEF']){
+   const f=fixture('auditor',false,action==='complete-password');
+   const r=await f.handler(request({action,password,current_password:'previous-password'}));
+   assert.equal(r.status,200);assert.equal(f.calls.find(c=>c.name==='update').args.password,password);
+  }
+  for(const password of ['', 'abcde','a'.repeat(129)]){
+   const f=fixture('auditor',false,action==='complete-password');
+   assert.equal((await f.handler(request({action,password,current_password:'previous-password'}))).status,400);
+   assert.equal(f.calls.filter(c=>c.name==='update').length,0);
+  }
+ }
+ const temporary=fixture('auditor',false,true);
+ assert.equal((await temporary.handler(request({action:'change-password',password:'abcdef',current_password:'previous-password'}))).status,403);
+ assert.equal(temporary.calls.filter(c=>c.name==='update').length,0);
+});

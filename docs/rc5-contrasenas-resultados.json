@@ -1,0 +1,57 @@
+{
+  "version": "2.0.0-rc.5",
+  "unit_sql_passed": 83,
+  "multiuser_browser_passed": 17,
+  "edge_version": 6,
+  "new_migrations": false,
+  "smtp_pending": true,
+  "physical_android_pending": true,
+  "password6-live-results": {
+    "passed": 6,
+    "cases": [
+      "temporary access stays blocked and Edge rejects five characters",
+      "Supabase Auth itself rejects five characters",
+      "six lowercase characters complete the mandatory first-login change",
+      "six digits change the personal password and retain the same role",
+      "Supabase accepts six uppercase characters without mixed composition",
+      "existing Administrator Auditor and Dirección credentials still authenticate"
+    ],
+    "failed": false,
+    "existing_accounts_changed": false,
+    "synthetic_account_inactive": true,
+    "credentials_encrypted": true
+  },
+  "password-policy-config": {
+    "minimum": 6,
+    "composition_required": false,
+    "signup_disabled": true,
+    "rate_limits_unchanged": true,
+    "rate_limit_verify": 30,
+    "backup_encrypted": true
+  },
+  "password6-public-results": {
+    "version": "2.0.0-rc.5",
+    "passed": 2,
+    "cases": [
+      "published mobile form rejects five and accepts six without composition",
+      "existing password still works and local state is preserved"
+    ],
+    "existing_credentials_changed": false,
+    "physical_android": false
+  },
+  "public-candidate-integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "candidate-published": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "eeae0137c0ed79b46dbda8e9e4295bd50ecfa4ae",
+    "definitive": false
+  },
+  "credential_scan": {
+    "files_scanned": 172,
+    "matches": 0
+  }
+}
