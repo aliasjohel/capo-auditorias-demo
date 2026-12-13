@@ -1,8 +1,13 @@
 import { test, expect } from "@playwright/test";
+import {createAudit} from '../../src/domain.js';
+import {recordsOf,cleanData} from '../../src/multiuser/model.js';
+import ExcelJS from 'exceljs/dist/exceljs.min.js';
 const user = "10000000-0000-4000-8000-000000000001";
 async function mock(context, role = "admin") {
   const outbound = [];
   const records = [];
+  const branchAccess = [];
+  const files = new Map();
   await context.routeWebSocket(/supabase\.co/, (ws) => ws.close());
   await context.route("https://**/*", async (route) => {
     const req = route.request(),
@@ -21,6 +26,10 @@ async function mock(context, role = "admin") {
       identities: [],
     };
     let value;
+    if(url.pathname.startsWith('/storage/v1/object/capo-evidence/')) {
+      if(req.method()==='POST') {files.set(url.pathname,{body:req.postDataBuffer(),contentType:req.headers()['content-type']});return route.fulfill({status:200,json:{Key:url.pathname}});}
+      const file=files.get(url.pathname);return route.fulfill(file?{status:200,...file}:{status:404,json:{error:'not found'}});
+    }
     if (["/auth/v1/token", "/auth/v1/verify"].includes(url.pathname)) {
       const body = req.postDataJSON();
       if (body.password === "wrong")
@@ -60,15 +69,86 @@ async function mock(context, role = "admin") {
       value = [
         { user_id: user, display_name: "Cuenta sintética", role, active: true },
       ];
-    else if (url.pathname === "/rest/v1/capo_branch_access") value = [];
+    else if (url.pathname === "/rest/v1/capo_branch_access") value = branchAccess;
     else if (url.pathname === "/rest/v1/capo_records") value = records;
+    else if (url.pathname === "/rest/v1/rpc/capo_commit") {
+      const body=req.postDataJSON(),old=records.find(r=>r.kind===body.kind&&r.id===body.id);
+      if((old?.revision||0)!==body.expected_revision)value={conflict:true,record:old};
+      else {
+        const record={kind:body.kind,id:body.id,branch_id:body.branch_id,payload:body.payload,revision:(old?.revision||0)+1,created_by:user,deleted:body.deleted};
+        if(old)records.splice(records.indexOf(old),1,record);else records.push(record);
+        value={conflict:false,record};
+      }
+    }
     else if (url.pathname === "/rest/v1/rpc/capo_usage")
       value = { storageBytes: 0, storageObjects: 0, recordsBytes: 0 };
     else throw Error("Solicitud no prevista en prueba local: " + url.pathname);
     return route.fulfill({ status: 200, json: value });
   });
-  return { outbound };
+  return { outbound, records, branchAccess };
 }
+test('Administrador conserva navegación, catálogos e importación Excel de 1.3',async({page,context})=>{
+  const m=await mock(context);await page.goto('/');await login(page);
+  for(const name of ['Inicio','Iniciar control','Auditorías en curso','Cronograma e historial','Informes','Configuración','Copias de seguridad'])await expect(page.getByRole('button',{name,exact:true}).first()).toBeVisible();
+  await page.getByRole('button',{name:'Configuración',exact:true}).click();
+  await page.getByRole('button',{name:'Agregar',exact:true}).click();
+  await page.getByLabel('Nombre *',{exact:true}).fill('ACEPTACIÓN · Sucursal de paridad');
+  await page.getByRole('button',{name:'Guardar',exact:true}).click();
+  await expect(page.locator('#main')).toContainText('ACEPTACIÓN · Sucursal de paridad');
+  await page.getByRole('button',{name:'Sectores',exact:true}).click();
+  await page.getByRole('button',{name:'Agregar',exact:true}).click();
+  await page.getByLabel('Nombre *',{exact:true}).fill('ACEPTACIÓN · Sector de paridad');
+  await page.getByRole('button',{name:'Guardar',exact:true}).click();
+  await page.getByRole('button',{name:'Puntos de control',exact:true}).click();
+  const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet('Checklist');
+  sheet.addRows([['Sector','Control','Descripción'],['ACEPTACIÓN · Sector Excel','Control Excel','Descripción conservada']]);
+  await page.locator('#checklist-file').setInputFiles({name:'ficticio.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await workbook.xlsx.writeBuffer())});
+  await expect(page.getByRole('dialog')).toContainText('Control Excel');
+  await page.getByRole('button',{name:'Confirmar importación',exact:true}).click();
+  await expect(page.locator('#main tbody')).toContainText('Control Excel');
+  await expect.poll(()=>m.records.filter(r=>r.kind==='control').length).toBe(1);
+  await page.getByRole('button',{name:'Copias de seguridad',exact:true}).click();
+  for(const label of ['Descargar respaldo JSON','Instalar aplicación','Buscar actualizaciones'])await expect(page.getByRole('button',{name:label,exact:true})).toBeAttached();
+  await page.reload();await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();
+  expect(m.records.some(r=>r.kind==='sector'&&r.payload.name==='ACEPTACIÓN · Sector de paridad')).toBe(true);
+});
+test('Auditor móvil firma y finaliza con sincronización durante ambos diálogos, sin perder evidencia',async({page,context})=>{
+  await page.setViewportSize({width:393,height:851});
+  const m=await mock(context,'auditor'),d=cleanData();
+  const branch=crypto.randomUUID(),sector=crypto.randomUUID(),control=crypto.randomUUID();
+  d.branches=[{id:branch,name:'ACEPTACIÓN · Sucursal',active:true}];
+  d.sectors=[{id:sector,name:'Sector ficticio',active:true,order:0}];
+  d.controls=[{id:control,sectorId:sector,name:'Control ficticio',active:true,order:0,branchIds:[]}];
+  const audit=createAudit(d,{branchId:branch,date:'2026-12-13',startTime:'13:00',auditor:'ACEPTACIÓN',responsible:'Encargado',general:'Borrador conservado'});
+  audit.items[0].observation='Evidencia de prueba';audit.items[0].status='observed';
+  d.audits=[audit];
+  m.records.push(...recordsOf(d).map(r=>({...r,revision:1,created_by:user})));
+  m.branchAccess.push({branch_id:branch,can_audit:true,can_report:true});
+  await page.goto('/');await login(page);
+  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
+  await page.getByRole('button',{name:'Auditorías en curso',exact:true}).click();
+  await page.getByRole('button',{name:'Continuar auditoría',exact:true}).click();
+  const poll=()=>page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.getByRole('button',{name:'Firma del encargado',exact:true}).click();
+  await page.locator('#signature-name').fill('Encargado de prueba');
+  const canvas=page.locator('#signature-pad');await canvas.scrollIntoViewIfNeeded();
+  const box=await canvas.boundingBox();
+  await page.mouse.move(box.x+20,box.y+25);await page.mouse.down();await page.mouse.move(box.x+85,box.y+60,{steps:10});await page.mouse.up();
+  let pull=page.waitForResponse(r=>r.url().includes('/rest/v1/capo_records'));
+  await poll();await pull;
+  await page.getByRole('button',{name:'Confirmar firma',exact:true}).click();
+  await expect(page.locator('#manager-signature-preview img')).toHaveCount(1);
+  await page.getByRole('button',{name:'Revisar y finalizar',exact:true}).click();
+  pull=page.waitForResponse(r=>r.url().includes('/rest/v1/capo_records'));
+  await poll();await pull;
+  await page.getByRole('button',{name:'Confirmar finalización',exact:true}).click();
+  await expect(page.locator('#save-state')).toHaveText('Guardado en este dispositivo');
+  await expect.poll(()=>m.records.find(r=>r.kind==='audit').payload.status).toBe('completed');
+  expect(m.records.find(r=>r.kind==='audit').payload.managerSignature.name).toBe('Encargado de prueba');
+  expect(m.records.find(r=>r.kind==='audit').payload.items[0].observation).toBe('Evidencia de prueba');
+  await page.reload();await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();
+  await expect(page.locator('#toast')).not.toContainText('Otra ventana');
+});
 for (const type of ["invite", "recovery"]) {
   test(`correo predeterminado ${type}: acepta sesión implícita con cliente PKCE`, async ({page,context}) => {
     await mock(context, "auditor");

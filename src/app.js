@@ -1719,11 +1719,20 @@ async function boot() {
   });
   render();
   cloud?.attach({flush:async()=>{await saveQueue;if(pendingMedia || saving || saveError)throw Error('Esperá a que terminen de guardarse los cambios y evidencias.');},refresh:async()=>{
-    await saveQueue;
-    if (pendingMedia) return;
-    data=await readData();
-    if (page === 'audit' && (!data.audits.some(a=>a.id===activeId) || cloud.profile.role==='direction')) {page='home';render();return;}
-    if (page !== 'audit' && !document.getElementById('modal').open && !document.activeElement?.matches('input,textarea,select')) render();
+    // Keep the editor/form object stable while the user signs, types or saves.
+    // Realtime still updates the store and panel; revoked access is handled by
+    // the engine's authorization lock, independently of this UI refresh.
+    const queue = saveQueue, visible = data;
+    await queue;
+    const editing = () => page === 'audit' || document.getElementById('modal').open ||
+      document.activeElement?.matches('input,textarea,select');
+    if (pendingMedia || saving || editing() || saveQueue !== queue || data !== visible) return;
+    const fresh = await readData();
+    if (pendingMedia || saving || editing() || saveQueue !== queue || data !== visible) return;
+    data=fresh;
+    const menuOpen = document.getElementById('sidebar')?.classList.contains('open');
+    render();
+    if (menuOpen) document.getElementById('sidebar')?.classList.add('open');
   }});
   function showUpdate() {
     const banner = document.getElementById("update-banner");

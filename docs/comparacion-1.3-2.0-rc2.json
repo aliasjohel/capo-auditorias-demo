@@ -1,0 +1,138 @@
+{
+  "baseline_commit": "18cfe609c9060b95b31bbbd9a8890b1b14ef525e",
+  "baseline_version": "1.3.1-demo.4",
+  "modules": {
+    "src/domain.js": {
+      "unchanged": true,
+      "sha256": "3d10be8c1c5bcfc8bd4f92158a8bd4690db41edaaa46e4f9bf872e58ef7d7e74"
+    },
+    "src/checklist.js": {
+      "unchanged": true,
+      "sha256": "1c5ed1578eb0e3a4984854e89c551f3920f0176b9e59b33c941974b1edeb3859"
+    },
+    "src/equivalence.js": {
+      "unchanged": true,
+      "sha256": "56fbcc8d66b196281c2ebd5907d4b370546bd3d3ecb7fbd80e1d76bae84a23d1"
+    },
+    "src/reports.js": {
+      "unchanged": true,
+      "sha256": "f0fa251c0b52fb7e877e6289cbab9942d0fc01409ad6abb7930e3d51c4741ea5"
+    },
+    "src/export.js": {
+      "unchanged": true,
+      "sha256": "a26cb2a18cb6ef04a542d7da65d1e5f6f91f74f689fb13742508e5d132e9ec48"
+    },
+    "src/pdf.js": {
+      "unchanged": true,
+      "sha256": "dd28577f96dd4f4714c91b0d4dd57f5cca0321b47c122bc9ac17819c5251dc7c"
+    },
+    "src/video.js": {
+      "unchanged": true,
+      "sha256": "6e0a5564a1dbf3885bd387d7f1a2f8ab82844bc3f512152e2c2af1dbf508920f"
+    },
+    "src/signature.js": {
+      "unchanged": true,
+      "sha256": "65d34a805acd7a2f0a8ed70c7db8f5d8b0b4720ad4fd7369d06a69a4ef3e6824"
+    },
+    "src/data/demo-checklist.json": {
+      "unchanged": true,
+      "sha256": "dee432b6b4b30bd357c3f84238cef6477db7986d2291dce3eb50d652ded46bd7"
+    }
+  },
+  "shared_ui_functions": {
+    "home": {
+      "present": true,
+      "unchanged": true
+    },
+    "newForm": {
+      "present": true,
+      "unchanged": true
+    },
+    "drafts": {
+      "present": true,
+      "unchanged": true
+    },
+    "editor": {
+      "present": true,
+      "unchanged": true
+    },
+    "controlCard": {
+      "present": true,
+      "unchanged": true
+    },
+    "auditTable": {
+      "present": true,
+      "unchanged": true
+    },
+    "historyPage": {
+      "present": true,
+      "unchanged": true
+    },
+    "settings": {
+      "present": true,
+      "unchanged": true
+    },
+    "backup": {
+      "present": true,
+      "unchanged": true
+    },
+    "managerEditor": {
+      "present": true,
+      "unchanged": true
+    },
+    "openSignature": {
+      "present": true,
+      "unchanged": true
+    },
+    "importChecklistPreview": {
+      "present": true,
+      "unchanged": true
+    },
+    "reportSettings": {
+      "present": true,
+      "unchanged": true
+    },
+    "readReportFilters": {
+      "present": true,
+      "unchanged": true
+    },
+    "selectedReports": {
+      "present": true,
+      "unchanged": false
+    },
+    "reportOptions": {
+      "present": true,
+      "unchanged": true
+    },
+    "showReport": {
+      "present": true,
+      "unchanged": true
+    },
+    "detail": {
+      "present": true,
+      "unchanged": true
+    },
+    "pointHistory": {
+      "present": true,
+      "unchanged": true
+    },
+    "configForm": {
+      "present": true,
+      "unchanged": true
+    },
+    "compress": {
+      "present": true,
+      "unchanged": true
+    },
+    "dictate": {
+      "present": true,
+      "unchanged": true
+    },
+    "review": {
+      "present": true,
+      "unchanged": true
+    }
+  },
+  "legacy_style_prefix_unchanged": true,
+  "method": "AST function bodies and module bytes against approved main"
+}

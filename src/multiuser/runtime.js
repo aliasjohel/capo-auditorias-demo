@@ -21,6 +21,7 @@ import { validateBackup } from "../domain.js";
 import { verifyVideoIntegrity } from "../video.js";
 import { download } from "../export.js";
 import { validateRecovery } from "./recovery.js";
+import { CANDIDATE_RELEASE } from './release.js';
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -639,10 +640,10 @@ export async function enterWorkspace() {
       const foot = document.querySelector("footer span");
       if (foot)
         foot.textContent =
-          "CAPO 2.0 candidata · Guardado local por cuenta y sincronización autorizada";
+          `CAPO ${CANDIDATE_RELEASE} · Candidata · Guardado local por cuenta y sincronización autorizada`;
       const profile = document.querySelector(".profile");
       if (profile)
-        profile.innerHTML = `<div>${esc(store.profile.display_name)}<small>${esc(store.profile.role)}</small></div>`;
+        profile.innerHTML = `<div>${esc(store.profile.display_name)}<small>${esc({admin:'Administrador',auditor:'Auditor',direction:'Dirección'}[store.profile.role])}${store.profile.role !== 'admin' ? ' · Configuración: solo Administrador' : ''}</small></div>`;
       const local = document.querySelector(".local-mode");
       if (local) local.textContent = "Espacio de CAPO · Cuenta individual";
       if (store.profile.role !== "admin")

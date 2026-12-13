@@ -1,0 +1,74 @@
+{
+  "version": "2.0.0-rc.2",
+  "unit_sql_passed": 71,
+  "legacy_browser_passed": 34,
+  "multiuser_browser_passed": 9,
+  "original_failure_reproduced": true,
+  "same_record_local_conflict_still_rejected": true,
+  "same_server_revision_conflict_still_checked": true,
+  "schema_migrations_applied": false,
+  "existing_records_reset": false,
+  "signature-live-results": {
+    "candidate": "local",
+    "passed": 3,
+    "cases": [
+      "Auditor mobile signs while administrator edits an unrelated audit and synchronization changes the local token",
+      "finalization preserves signature photo and original video and flushes its queue",
+      "authenticated reload retains the completed audit and originals"
+    ],
+    "new_synthetic_audits": [
+      "82397def-400a-490e-82a5-c24bc554bbfa",
+      "c1e4ccb7-27f3-4eaf-9a8a-58e2ec8e4275"
+    ],
+    "existing_records_reset": false,
+    "physical_android": false
+  },
+  "signature-live-results-public": {
+    "candidate": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "passed": 3,
+    "cases": [
+      "Auditor mobile signs while administrator edits an unrelated audit and synchronization changes the local token",
+      "finalization preserves signature photo and original video and flushes its queue",
+      "authenticated reload retains the completed audit and originals"
+    ],
+    "new_synthetic_audits": [
+      "b5143552-60e5-4cb9-959a-edfc65b6a552",
+      "97d6ee14-bf2d-4075-8e94-f3f93e3bccee"
+    ],
+    "existing_records_reset": false,
+    "physical_android": false
+  },
+  "public-candidate-integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "public-candidate-install-results": {
+    "candidate": "CAPO 2.0 acceptance",
+    "passed": 6,
+    "cases": [
+      "candidate title and metadata",
+      "stable installed identity",
+      "Chrome installability checks",
+      "definitive icon routes",
+      "offline login shell reload",
+      "secure HTTPS context"
+    ],
+    "physical_android": false,
+    "remote_api_requests": false,
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/"
+  },
+  "public-candidate-update-results": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "public_update_check": true,
+    "candidate_identity_verified": true,
+    "originals_and_data_preserved": true,
+    "physical_android": false
+  },
+  "candidate-published": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "083ade18c03680cfa478257fb55f65f9bad84a6f",
+    "definitive": false
+  }
+}

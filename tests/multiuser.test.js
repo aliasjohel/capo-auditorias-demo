@@ -70,6 +70,44 @@ function server() {
   };
 }
 const opts = { online: () => true };
+test('Realtime durante firma/finalización no equivale a otra ventana y conserva registros recibidos', async () => {
+  const store = await device();
+  const branch = {kind:'branch',id:crypto.randomUUID(),payload:{id:'branch',name:'Sucursal'},revision:1};
+  branch.payload.id=branch.id;
+  const audit = {kind:'audit',id:crypto.randomUUID(),branch_id:branch.id,payload:{id:'',branchId:branch.id,status:'draft',items:[],general:'Borrador pendiente'},revision:1};
+  audit.payload.id=audit.id;
+  await store.reconcile([branch,audit]);
+  store.hold=keyOf(audit);
+  const editing=await store.read();
+  const extra={kind:'sector',id:crypto.randomUUID(),payload:{id:'',name:'Nuevo sector remoto'},revision:1};extra.payload.id=extra.id;
+  await store.reconcile([branch,audit,extra]);
+  editing.audits[0].managerSignature={data:'data:image/png;base64,c3ludGhldGlj',name:'Encargado de prueba',signedAt:new Date().toISOString()};
+  editing.token=await store.write(editing,editing.token);
+  assert.equal((await store.read()).sectors.length,1);
+  await store.reconcile([branch,audit,extra]);
+  editing.audits[0].status='completed';
+  await store.write(editing,editing.token);
+  const value=await store.get();
+  assert.equal(value.data.audits[0].status,'completed');
+  assert.ok(value.data.audits[0].managerSignature);
+  assert.equal(value.data.sectors[0].id,extra.id);
+  assert.equal(value.pending.length,1);
+  assert.equal(value.pending[0].expected_revision,1);
+  store.lock();
+});
+
+test('dos ventanas con edición real del mismo registro siguen rechazando la versión obsoleta', async () => {
+  const first=await device();
+  let data=await first.read();data.branches=[{id:crypto.randomUUID(),name:'Inicial'}];await first.write(data,data.token);
+  const second=new AccountStore(PROJECT_REF,'admin',profile);
+  const a=await first.read(),b=await second.read();
+  a.branches[0].name='Edición de primera ventana';await first.write(a,a.token);
+  b.branches[0].name='No sobrescribir';
+  await assert.rejects(second.write(b,b.token),/Otra ventana/);
+  assert.equal((await first.read()).branches[0].name,a.branches[0].name);
+  assert.equal((await first.get()).pending.length,1);
+  first.lock();second.lock();
+});
 test("cambios retenidos por permisos no bloquean otros controles autorizados", async () => {
   const remote = server(),
     store = await device();

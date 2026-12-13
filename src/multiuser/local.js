@@ -1,4 +1,4 @@
-import { cleanData, changesOf, canWrite, keyOf, dataOf } from "./model.js";
+import { cleanData, changesOf, canWrite, keyOf, dataOf, recordsOf, equal } from "./model.js";
 import { accountDatabaseName } from "../../supabase/functions/_shared/capo-project.js";
 import {
   createRecovery,
@@ -17,6 +17,9 @@ export class AccountStore {
     this.user = user;
     this.profile = profile;
     this.locked = false;
+    // Per-window views, never shared authorization. A sync refresh can change
+    // the persisted token while this window is still editing its prior view.
+    this.views = new Map();
   }
   async open() {
     if (this.locked) throw Error("Sesión cerrada.");
@@ -70,7 +73,15 @@ export class AccountStore {
     });
   }
   async read() {
-    return (await this.get()).data;
+    const data = (await this.get()).data;
+    this.remember(data);
+    return data;
+  }
+  remember(data) {
+    const token = data.token ?? null;
+    this.views.delete(token);
+    this.views.set(token, structuredClone(data));
+    while (this.views.size > 8) this.views.delete(this.views.keys().next().value);
   }
   async recovery() {
     return createRecovery(this.project, this.user, await this.get());
@@ -146,11 +157,20 @@ export class AccountStore {
   }
   async write(data, expectedToken) {
     const value = await this.mutate((v) => {
-      if ((v.data.token ?? null) !== (expectedToken ?? null))
+      const stale = (v.data.token ?? null) !== (expectedToken ?? null);
+      const view = this.views.get(expectedToken ?? null);
+      const changes = changesOf(view || v.data, data, v.base);
+      const current = new Map(recordsOf(v.data).map((r) => [keyOf(r), r]));
+      const before = view && new Map(recordsOf(view).map((r) => [keyOf(r), r]));
+      // Rebase only edits whose original record is still intact. Unrelated
+      // synchronized rows remain in the current workspace. A real concurrent
+      // edit of the same row still fails; server revisions remain authoritative.
+      const sameRecordChanged = changes.some((r) => !equal(current.get(keyOf(r)), before?.get(keyOf(r))));
+      const staleNoopChanged = !changes.length && before && [...before].some(([key,r]) => !equal(current.get(key),r));
+      if (stale && (!view || sameRecordChanged || staleNoopChanged))
         throw Error(
           "Otra ventana modificó la cuenta. Recargá y conservá un respaldo de tus cambios.",
         );
-      const changes = changesOf(v.data, data, v.base);
       if (
         data.videoLimits &&
         changes.some((r) => r.kind === "config") &&
@@ -187,13 +207,21 @@ export class AccountStore {
         if (previous) r.after = previous.operation_id;
         v.pending.push(r);
       }
-      v.data = structuredClone(data);
+      for (const r of changes) {
+        if (r.deleted) current.delete(keyOf(r));
+        else current.set(keyOf(r), r);
+      }
+      v.data = dataOf([...current.values()]);
       v.data.token = crypto.randomUUID();
       v.data.savedAt = new Date().toISOString();
       v.profile = this.profile;
     });
+    // The editor still displays its submitted view, not unrelated remote rows.
+    // Remember that exact baseline so its next save cannot delete those rows.
+    const viewToken = changesOf(value.data, data).length ? crypto.randomUUID() : value.data.token;
+    this.remember({...data, token:viewToken, savedAt:value.data.savedAt});
     this.onchange?.();
-    return value.data.token;
+    return viewToken;
   }
   async accept(operation, remote) {
     await this.mutate((v) => {
@@ -293,5 +321,6 @@ export class AccountStore {
     this.db?.close();
     this.db = null;
     this.onchange = null;
+    this.views.clear();
   }
 }
