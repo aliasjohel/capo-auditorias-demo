@@ -13,7 +13,7 @@ const roles = {
 };
 export async function mountUsers(root, { request, currentUser, branches }) {
   let users = [];
-  root.innerHTML = `<div class="page-heading"><div><div class="eyebrow">ADMINISTRACIÓN DE CAPO</div><h1>Gestión de usuarios</h1><p>Altas privadas, roles y permisos por sucursal. Las operaciones se confirman en el servidor.</p></div><div class="heading-actions"><button id="user-create" class="primary">Crear usuario</button><button id="user-refresh" class="secondary">Actualizar lista</button></div></div><p role="status" id="users-message"></p><section class="card padded" id="user-editor" hidden></section><section class="card padded" id="users-list">Consultando usuarios…</section>`;
+  root.innerHTML = `<div class="page-heading"><div><div class="eyebrow">ADMINISTRACIÓN DE CAPO</div><h1>Gestión de usuarios</h1><p>Altas privadas, roles y permisos por sucursal. Las operaciones se confirman en el servidor. Para recuperar el acceso, usá Restablecer contraseña junto a la persona.</p></div><div class="heading-actions"><button id="user-create" class="primary">Crear usuario</button><button id="user-refresh" class="secondary">Actualizar lista</button></div></div><p role="status" id="users-message"></p><section class="card padded" id="user-editor" hidden></section><section class="card padded" id="users-list">Consultando usuarios…</section>`;
   const message = root.querySelector("#users-message"),
     editor = root.querySelector("#user-editor");
   async function refresh() {
@@ -31,7 +31,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
   function secret(value, email, expires) {
     const d = document.createElement("dialog");
     d.className = "user-secret";
-    d.innerHTML = `<div class="modal-body"><h2>Contraseña temporal</h2><p>${esc(email)}</p><p>Se muestra una sola vez. Entregala por un canal privado. Vence el ${esc(new Date(expires).toLocaleString())}. La persona deberá cambiarla antes de acceder a los datos.</p><label>Contraseña temporal<input type="password" readonly autocomplete="off" aria-label="Contraseña temporal"></label><label><input type="checkbox" id="show-temporary"> Mostrar contraseña</label><div class="form-footer"><button id="copy-temporary" class="secondary">Copiar contraseña</button><button id="close-temporary" class="primary">Ya la guardé de forma privada</button></div><p role="status"></p></div>`;
+    d.innerHTML = `<div class="modal-body"><h2>Contraseña temporal</h2><p>${esc(email)}</p><p>Se muestra una sola vez y vence en 24 horas. Entregala por un canal privado. Vence el ${esc(new Date(expires).toLocaleString())}. La persona deberá cambiarla antes de acceder a los datos.</p><label>Contraseña temporal<input type="password" readonly autocomplete="off" aria-label="Contraseña temporal"></label><label><input type="checkbox" id="show-temporary"> Mostrar contraseña</label><div class="form-footer"><button id="copy-temporary" class="secondary">Copiar contraseña</button><button id="close-temporary" class="primary">Ya la guardé de forma privada</button></div><p role="status"></p></div>`;
     const input = d.querySelector("input[type=password]");
     input.value = value;
     value = "";
@@ -58,7 +58,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
   }
   function renderList() {
     root.querySelector("#users-list").innerHTML =
-      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.display_name)}</td><td>${esc(u.email)}</td><td>${roles[u.role]}</td><td>${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td>${esc(u.status)}</td><td>${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td>${u.id === currentUser ? "<span>Tu cuenta</span>" : `<button class="secondary" data-user-edit="${u.id}">Editar permisos</button><button class="text-button" data-user-reset="${u.id}" ${!u.active ? "disabled" : ""}>Generar contraseña temporal</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${users.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${u.id === currentUser ? "<span>Tu cuenta: cambiá la contraseña desde Mi cuenta.</span>" : `<button class="secondary" data-user-edit="${u.id}">Editar permisos</button><button class="secondary" data-user-reset="${u.id}" ${!u.active ? 'disabled title="Cuenta desactivada: activala desde Editar permisos antes de restablecer la contraseña"' : ""}>Restablecer contraseña</button>`}</td></tr>`).join("")}</tbody></table></div>`;
     root
       .querySelectorAll("[data-user-edit]")
       .forEach(
@@ -72,7 +72,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
           const u = users.find((u) => u.id === b.dataset.userReset);
           if (
             !confirm(
-              `¿Generar una contraseña temporal para ${u.display_name}? Se invalidarán sus sesiones y deberá cambiarla antes de volver a trabajar.`,
+              `¿Restablecer la contraseña de ${u.display_name}? La anterior dejará de funcionar y se revocarán sus sesiones. La nueva temporal vence en 24 horas y deberá cambiarla al ingresar. Se conservarán sus permisos, sucursales y auditorías.`,
             )
           )
             return;
@@ -83,6 +83,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
               target: u.id,
             });
             await refresh();
+            message.textContent = "Contraseña restablecida. La anterior y las sesiones previas quedaron invalidadas. Entregá la nueva temporal por un canal privado; vence en 24 horas.";
             secret(
               result.temporary_password,
               u.email,

@@ -260,7 +260,7 @@ function makeAdminHandler({ getEnv, createClient }) {
           if (body.action === "reset-password" && !row.data.active)
             return response(400, {
               error:
-                "Activá la cuenta antes de generar una contraseña temporal.",
+                "Cuenta desactivada. Activala desde Editar permisos antes de restablecer la contraseña.",
             });
         }
         if (body.action !== "reset-password") {
@@ -331,11 +331,11 @@ function makeAdminHandler({ getEnv, createClient }) {
                 capo_manual_account: true,
               },
             });
-            if (made.error || !made.data.user)
-              return response(400, {
-                error:
-                  "No se pudo crear la cuenta. Revisá si el correo ya está registrado.",
-              });
+            if (made.error || !made.data.user) {
+              if(['email_exists','user_already_exists'].includes(made.error?.code))
+                return response(409, {code:'account_exists',error:'El correo ya tiene una cuenta. No se creó otra ni se cambiaron sus datos. Buscala en Gestión de usuarios y usá Restablecer contraseña; si está desactivada, activala primero.'});
+              return response(400, {error:'No se pudo crear la cuenta. Revisá el correo y reintentá; si ya existe, gestioná su acceso desde la lista de usuarios.'});
+            }
             target = made.data.user.id;
           }
           const issued = await credential(target, "issue", {

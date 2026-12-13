@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC6, 13/12/2026:** [Restablecer contraseña visible en PC y celular, mensajes de acceso y ciclo real de recuperación sin SMTP](RESTABLECER-ACCESO-RC6.md). Conserva usuarios, permisos, auditorías y evidencias; temporal válida por 24 horas y mínimo personal de seis caracteres.
+
 **RC5, 13/12/2026:** [Contraseña personal desde seis caracteres, sin composición obligatoria](CONTRASENAS-RC5.md). Sustituye el mínimo de doce indicado en los informes anteriores; mantiene el cambio temporal obligatorio y los límites de intentos.
 
 **RC4, 13/12/2026:** [Mi cuenta para todos los roles, cierre seguro y cambio de usuario móvil](MI-CUENTA-RC4.md). Publicada en el mismo HTTPS; cambio de contraseña propio verificado con Supabase. Android físico sigue pendiente.

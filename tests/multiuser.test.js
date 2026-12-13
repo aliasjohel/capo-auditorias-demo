@@ -350,6 +350,12 @@ test("evidencia alterada se rechaza; importación seleccionada previene duplicad
     }),
   );
 });
+test('Auth: mensajes diferenciados sin consultar identidades públicas ni revelar errores internos',async()=>{
+ for(const [error,expected] of [[{code:'user_banned'},/Cuenta desactivada/],[{status:429},/Demasiados intentos/],[{code:'invalid_credentials'},/última contraseña temporal/],[{code:'email_not_confirmed'},/no está confirmado/]]){
+  await assert.rejects(signIn({auth:{signInWithPassword:async()=>({error})}},'persona@example.test','synthetic'),expected);
+ }
+});
+
 test("Auth: credenciales y recuperación vía proveedor; sin registrar cuentas ni almacenar contraseñas", async () => {
   const calls = [];
   const client = {

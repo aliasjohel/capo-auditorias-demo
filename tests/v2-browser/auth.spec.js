@@ -162,12 +162,29 @@ test('Gestión de usuarios visible tras Configuración: alta, sucursales, secret
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const row=page.locator('#users-list tr').filter({hasText:'Persona Sintética'});
   await expect(row).toContainText('Cambio de contraseña pendiente');expect(m.managed[1].branches[0].can_audit).toBe(true);
+  await page.setViewportSize({width:393,height:851});
+  const reset=row.getByRole('button',{name:'Restablecer contraseña',exact:true});await expect(reset).toBeVisible();await reset.scrollIntoViewIfNeeded();
+  const bounds=await reset.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(393);
+  page.once('dialog',d=>d.accept());await reset.click();
+  await expect(page.getByRole('dialog')).toContainText('vence en 24 horas');
+  expect(await page.getByLabel('Contraseña temporal',{exact:true}).inputValue()).toBe('synthetic-reset-temporary-password');
+  await page.getByRole('button',{name:'Ya la guardé de forma privada'}).click();
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('synthetic-reset-temporary-password');
+  await page.getByRole('button',{name:'Actualizar lista',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
   await row.getByRole('button',{name:'Editar permisos'}).click();
   await page.getByLabel('Rol',{exact:true}).selectOption('direction');await page.getByLabel('Usuario activo').uncheck();
   await page.getByRole('button',{name:'Guardar usuario'}).click();await expect(row).toContainText('Inactivo');
+  await expect(row.getByRole('button',{name:'Restablecer contraseña',exact:true})).toBeDisabled();
   await page.locator('.top-avatar[data-action=account]').click();await expect(page.getByRole('dialog')).toContainText('Administrador');
   await page.getByRole('button',{name:'Cerrar',exact:true}).click();await page.setViewportSize({width:393,height:851});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+});
+
+test('temporal vencida muestra recuperación administrativa y no abre datos',async({page,context})=>{
+ await mock(context,'auditor');let opened=false;page.on('request',r=>{if(r.url().includes('/rest/v1/capo_records'))opened=true;});
+ await context.route('**/rest/v1/rpc/capo_access_state',route=>route.fulfill({status:200,json:{required:true,expired:true,version:1}}));
+ await page.goto('/');await login(page,false);await expect(page.getByRole('heading',{name:'Contraseña temporal vencida'})).toBeVisible();expect(opened).toBe(false);
+ await page.getByRole('button',{name:'Volver al acceso'}).click();await expect(page.locator('#capo-login')).toBeVisible();
 });
 test('contraseña temporal exige cambio antes de abrir datos',async({page,context})=>{
   await mock(context,'auditor');let required=true,opened=false;
@@ -285,7 +302,7 @@ test('enlace vencido vuelve al acceso sin conservar token en URL', async ({page,
   await expect(page.locator('#auth-status')).toContainText('venció');
   await expect(page).not.toHaveURL(/token_hash/);
 });
-async function login(page) {
+async function login(page,workspace=true) {
   await page.getByLabel("Correo electrónico").fill("synthetic@example.test");
   await page
     .getByLabel("Contraseña", { exact: true })
@@ -293,7 +310,7 @@ async function login(page) {
   await page
     .getByRole("button", { name: "Iniciar sesión", exact: true })
     .click();
-  await expect(
+  if(workspace)await expect(
     page.getByRole("heading", { name: "Cada control cuenta." }),
   ).toBeVisible();
 }

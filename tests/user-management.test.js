@@ -3,18 +3,19 @@ import assert from 'node:assert/strict';
 import {makeAdminHandler} from '../supabase/functions/capo-admin/handler.js';
 const admin='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002',branch='20000000-0000-4000-8000-000000000001';
 const origin='https://capo.example.test',url='https://pvbrrjaceohzievqhqjp.supabase.co';
-function fixture(role='admin',expired=false,temporary=role!=='admin'){
+function fixture(role='admin',expired=false,temporary=role!=='admin',options={}){
  const calls=[],members=[{user_id:admin,display_name:'Administrador Prueba',role,active:true},{user_id:other,display_name:'Auditor Prueba',role:'auditor',active:true}];
  const tables={capo_members:members,capo_branch_access:[],capo_records:[{kind:'branch',id:branch,deleted:false}]};
  const caller={auth:{signInWithPassword:async args=>{calls.push({name:'proof',args});return args.password==='incorrect'?{error:{status:400},data:{user:null}}:{data:{user:{id:admin}}};},signOut:async()=>({error:null}),getUser:async()=>({data:{user:{id:admin,email:'owner@example.test'}},error:null})},from:table=>{
   let rows=tables[table];const q={select:()=>q,eq:(k,v)=>{rows=rows.filter(r=>r[k]===v);return q;},order:()=>q,range:(a,b)=>{rows=rows.slice(a,b+1);return q;},single:async()=>({data:rows[0]||null,error:rows.length===1?null:{code:'missing'}}),then:(resolve,reject)=>Promise.resolve({data:rows,error:null}).then(resolve,reject)};return q;
  },rpc:async(name,args)=>{calls.push({name,args});return name==='capo_access_state'?{data:{required:temporary,expired,version:1,session_id:admin}}:{data:null};}};
  const server={auth:{admin:{
-  createUser:async args=>{calls.push({name:'create',args});return {data:{user:{id:other}}};},
+  createUser:async args=>{calls.push({name:'create',args});return options.createError?{error:options.createError,data:{user:null}}:{data:{user:{id:other}}};},
   updateUserById:async(target,args)=>{calls.push({name:'update',target,args});return {data:{user:{id:target}}};},
   getUserById:async id=>({data:{user:{id,email:'synthetic@example.test',user_metadata:{first_name:'Nombre',last_name:'Apellido'}}}}),
  }},rpc:async(name,args)=>{calls.push({name:args.operation,args});return {data:args.operation==='inventory'?[{user_id:other,required:true,expires_at:'2099-01-01T00:00:00Z'}]:{required:true,expires_at:'2099-01-01T00:00:00Z',version:1,fingerprint:'a'.repeat(64)}};}};
  const handler=makeAdminHandler({getEnv:k=>({CAPO_ALLOWED_ORIGIN:origin,CAPO_APP_URL:origin+'/capo/',SUPABASE_URL:url,SUPABASE_ANON_KEY:'public',SUPABASE_SERVICE_ROLE_KEY:'secret-only'})[k],createClient:(_,key)=>key==='secret-only'?server:caller});
+ if(options.inactive)members[1].active=false;
  return {calls,handler};
 }
 const request=body=>new Request(origin+'/capo-admin',{method:'POST',headers:{Origin:origin,Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -68,4 +69,18 @@ test('contraseñas personales: acepta seis caracteres sin composición y rechaza
  const temporary=fixture('auditor',false,true);
  assert.equal((await temporary.handler(request({action:'change-password',password:'abcdef',current_password:'previous-password'}))).status,403);
  assert.equal(temporary.calls.filter(c=>c.name==='update').length,0);
+});
+
+test('correo existente devuelve conflicto claro sin modificar la identidad o sus permisos',async()=>{
+ const f=fixture('admin',false,false,{createError:{code:'email_exists'}});
+ const r=await f.handler(request(create)),value=await r.json();assert.equal(r.status,409);assert.equal(value.code,'account_exists');assert.match(value.error,/Restablecer contraseña/);
+ assert.equal(f.calls.filter(c=>['issue','update','capo_set_member'].includes(c.name)).length,0);
+});
+
+test('restablecer exige cuenta activa y solo rota la credencial sin tocar permisos',async()=>{
+ const inactive=fixture('admin',false,false,{inactive:true});
+ const denied=await inactive.handler(request({action:'reset-password',target:other}));assert.equal(denied.status,400);assert.match((await denied.json()).error,/Cuenta desactivada/);assert.equal(inactive.calls.length,0);
+ const f=fixture(),r=await f.handler(request({action:'reset-password',target:other})),value=await r.json();assert.equal(r.status,200);assert.match(value.temporary_password,/^[0-9a-f]{48}$/);
+ assert.equal(f.calls.filter(c=>c.name==='capo_set_member').length,0);assert.equal(f.calls.find(c=>c.name==='update').target,other);
+ assert.deepEqual(Object.keys(f.calls.find(c=>c.name==='update').args),['password']);
 });

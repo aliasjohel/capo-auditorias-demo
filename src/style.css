@@ -2300,6 +2300,17 @@ td .text-button,
 #user-editor[hidden] { display: none; }
 #user-editor fieldset { margin: 12px 0; padding: 12px; border: 1px solid #d7dce2; border-radius: 8px; }
 #users-list td { vertical-align: top; }
+#users-list .user-actions { min-width: 175px; }
+#users-list .user-actions button { display:block; margin:6px 0; width:100%; white-space:normal; }
+#users-list .temporary-expiry { display:block; margin-top:6px; }
+@media (max-width:1100px) {
+  #users-list .table-scroll { overflow:visible; }
+  #users-list table, #users-list tbody { display:block; width:100%; }
+  #users-list thead { display:none; }
+  #users-list tr { display:block; border:1px solid #ddd; border-radius:10px; padding:12px; margin-bottom:16px; }
+  #users-list td { display:block; padding:6px 0; border:0; white-space:normal; overflow-wrap:anywhere; }
+  #users-list td::before { content:attr(data-label); display:block; font-weight:700; font-size:12px; color:#555; }
+}
 .user-secret { max-width: min(580px,94vw); }
 #capo-account-password label { display: grid; gap: 6px; margin: 12px 0; }
 .top-avatar[data-action] { display: grid; flex-shrink: 0; }

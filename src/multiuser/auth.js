@@ -42,10 +42,12 @@ export async function signIn(client, email, password) {
     email: email.trim(),
     password,
   });
-  if (error)
-    throw Error(
-      "No se pudo iniciar sesión. Revisá tus credenciales o consultá al administrador.",
-    );
+  if (error) {
+    if(error.code==='user_banned')throw Error('Cuenta desactivada. Solicitá al administrador que revise su estado en Gestión de usuarios.');
+    if(error.status===429 || error.code==='over_request_rate_limit')throw Error('Demasiados intentos de acceso. Esperá unos minutos antes de reintentar.');
+    if(error.code==='email_not_confirmed')throw Error('El acceso no está confirmado. Solicitá al administrador que revise la cuenta.');
+    throw Error('No se pudo iniciar sesión. Revisá tus credenciales: correo y contraseña. Si es tu primer ingreso o se restableció tu acceso, usá la última contraseña temporal entregada por el administrador. Si no la tenés, solicitá Restablecer contraseña en Gestión de usuarios.');
+  }
   return data.session;
 }
 export async function recoverPassword(client, email, redirectTo) {

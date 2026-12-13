@@ -16,7 +16,7 @@
     "04_verificar_solo_lectura.sql": "4c86efa532ed1fd24b11c3462b9ddf304896f8b468525e4bf3910e717dc88b22",
     "recuperacion/90_bloquear_acceso_conservar_datos.sql": "ad9f3909b9aaaff1ead93b7b48babcb021fb2d9496161d69849628de1b3fbba6",
     "recuperacion/91_reabrir_tras_revision.sql": "403821d6fdee6841f0884e20873cb567298c419c55a470ea0e2a504ff2be1e4c",
-    "edge/capo-admin.ts": "3bc3c7b317152fea4d367927b92d4213d0363a6e2597f137092329779b6d9525",
+    "edge/capo-admin.ts": "d0fdeb4105b74b547f14539e88333f254bb739757c09d5e54ab1844965d63ec9",
     "00_preflight_solo_lectura.sql": "bb39720fccea43f05134add3f786d4478b2e0d59cc39b80533935f245d9359d3",
     "06_verificar_sesion_rls_rollback.sql": "6a859abec8155d029db08703393069c76b7c15875df7d5803864d2ea3c8caef8",
     "README.md": "078f1ed9a9681afc17c7e70bce825a2b869e7df879d50ca617772307855b4317",

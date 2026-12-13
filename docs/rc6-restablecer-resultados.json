@@ -1,0 +1,62 @@
+{
+  "version": "2.0.0-rc.6",
+  "unit_sql_passed": 86,
+  "multiuser_browser_passed": 18,
+  "edge_version": 7,
+  "new_migrations": false,
+  "smtp_pending": true,
+  "physical_android_pending": true,
+  "reset-rc6-live-results": {
+    "passed": 6,
+    "cases": [
+      "private creation issues a 24-hour temporary password and duplicate email is explicit",
+      "first login blocks data until the six-character personal password is established",
+      "reset invalidates the old password, both live sessions and refresh token without changing records or grants",
+      "an expired synthetic temporary password cannot unlock data or complete the password change",
+      "renewal and new personal login preserve the same user role branches audit and evidence bytes",
+      "deactivated account rejects login and administrative reset with a clear status"
+    ],
+    "failed": false,
+    "existing_accounts_changed": false,
+    "synthetic_account_inactive": true,
+    "credentials_encrypted": true,
+    "new_migrations": false
+  },
+  "reset-rc6-public-results": {
+    "version": "2.0.0-rc.6",
+    "passed": 4,
+    "cases": [
+      "mobile public application creates an Auditor and requires the first password change without SMTP",
+      "reset is visible without horizontal scrolling and delivers the new secret once",
+      "old password fails and the new temporary password requires another personal change before entry",
+      "administrator deactivates the synthetic account from the same application"
+    ],
+    "failed": false,
+    "synthetic_account_inactive": true,
+    "existing_credentials_changed": false,
+    "physical_android": false
+  },
+  "password-policy-config": {
+    "minimum": 6,
+    "composition_required": false,
+    "signup_disabled": true,
+    "rate_limits_unchanged": true,
+    "rate_limit_verify": 30,
+    "backup_encrypted": true
+  },
+  "public-candidate-integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "candidate-published": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "aa3a5dbd4b77f74ebd45ae9e6684c99191379e82",
+    "definitive": false
+  },
+  "credential_scan": {
+    "files_scanned": 174,
+    "matches": 0
+  }
+}
