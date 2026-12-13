@@ -1,0 +1,49 @@
+{
+  "version": "2.0.0-rc.4",
+  "unit_sql_passed": 82,
+  "legacy_browser_passed": 34,
+  "multiuser_browser_passed": 17,
+  "new_migrations": false,
+  "edge_version": 5,
+  "smtp_pending": true,
+  "physical_android_pending": true,
+  "account-live-results": {
+    "cases": [
+      "incorrect current password is rejected by the server",
+      "password change revokes the old live session and ignores an external target",
+      "new password reauthenticates the same account with unchanged permissions"
+    ],
+    "passed": 3,
+    "existing_accounts_changed": false,
+    "synthetic_account_inactive": true,
+    "credentials_encrypted": true
+  },
+  "account-public-results": {
+    "version": "2.0.0-rc.4",
+    "passed": 5,
+    "cases": [
+      "Auditor opens mobile account details and signs out after server synchronization",
+      "same mobile context switches to Dirección with read-only permissions and signs out",
+      "Administrador can also sign out from the mobile sidebar",
+      "three separate native IndexedDB workspaces retain their own users and permissions with empty queues",
+      "a second tab changes account while the original tab blocks its old workspace and retains separate data"
+    ],
+    "physical_android": false,
+    "existing_accounts_credentials_changed": false
+  },
+  "public-candidate-integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "candidate-published": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "8ffb47f7365f3485bb15f6d4fe5d3b0487da209a",
+    "definitive": false
+  },
+  "credential_scan": {
+    "files_scanned": 170,
+    "matches": 0
+  }
+}

@@ -2301,3 +2301,12 @@ td .text-button,
 #user-editor fieldset { margin: 12px 0; padding: 12px; border: 1px solid #d7dce2; border-radius: 8px; }
 #users-list td { vertical-align: top; }
 .user-secret { max-width: min(580px,94vw); }
+#capo-account-password label { display: grid; gap: 6px; margin: 12px 0; }
+.top-avatar[data-action] { display: grid; flex-shrink: 0; }
+@media (max-width:560px) {
+  .topbar:has(.top-avatar[data-action]) .top-tools { gap:8px; }
+  .topbar:has(.top-avatar[data-action]) .connection { max-width:150px; white-space:normal; text-align:center; }
+  .topbar:has(.top-avatar[data-action]) .breadcrumb { min-width:0; }
+  .topbar:has(.top-avatar[data-action]) .breadcrumb strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .top-avatar[data-action] { width:32px; height:32px; }
+}

@@ -86,6 +86,19 @@ export class AccountStore {
   async recovery() {
     return createRecovery(this.project, this.user, await this.get());
   }
+  async transitionStatus() {
+    // Even a revoked/locked account may inspect queue counts to sign out safely.
+    // Never return its data or cached permissions through this path.
+    if (!this.locked) {
+      const value=await this.get();
+      return {pending:value.pending.length,conflicts:value.conflicts.length};
+    }
+    const db=await request(indexedDB.open(this.name,1));
+    try {
+      const value=await request(db.transaction('vault').objectStore('vault').get('workspace'));
+      return {pending:value?.pending?.length||0,conflicts:value?.conflicts?.length||0};
+    } finally { db.close(); }
+  }
   async restoreRecovery(archive) {
     const restored = await validateRecovery(archive, this.project, this.user);
     await this.mutate((v) => {

@@ -23,6 +23,7 @@ import { download } from "../export.js";
 import { validateRecovery } from "./recovery.js";
 import { CANDIDATE_RELEASE } from './release.js';
 import {mountUsers} from './users.js';
+import {settleAccount} from './account.js';
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -53,13 +54,14 @@ export async function enterWorkspace() {
       '<main class="card padded auth-card"><h1>CAPO Auditorías · 2.0 candidata</h1><p>Configuración de acceso pendiente. La versión multiusuario todavía no está habilitada.</p><p>Los datos de la DEMO se conservan separados. No se envía información al servidor.</p></main>';
     await new Promise(() => {});
   }
+  let workspaceUser=null,sessionChanged=null;
   const initialLink = location.href;
   const initialUrl = new URL(initialLink);
   const fragment = new URLSearchParams(initialUrl.hash.slice(1));
   const implicitLink = ["invite", "recovery"].includes(fragment.get("type")) &&
     !!fragment.get("access_token") && !!fragment.get("refresh_token");
   const cachedSession = !navigator.onLine ? offlineSession(localStorage) : null;
-  const client = authClient(config, { detectSessionInUrl: !implicitLink }),
+  const client = authClient(config, { detectSessionInUrl: !implicitLink, expectedUser:()=>workspaceUser }),
     remote = new SupabaseRemote(client);
   const redirect = new URL("./", location.href).href;
   // Default Supabase emails return an implicit session. Invitation links also
@@ -67,8 +69,9 @@ export async function enterWorkspace() {
   let recovery = false;
   let linkNotice = fragment.has("error") || initialUrl.searchParams.has("error")
     ? "El enlace venció o ya fue utilizado. Solicitá uno nuevo." : "";
-  client.auth.onAuthStateChange((event) => {
+  client.auth.onAuthStateChange((event,session) => {
     if (event === "PASSWORD_RECOVERY") recovery = true;
+    if(workspaceUser && (event==='SIGNED_OUT' || (session?.user?.id && session.user.id!==workspaceUser)))sessionChanged?.();
   });
   try {
     if (implicitLink) {
@@ -128,6 +131,7 @@ export async function enterWorkspace() {
         }
       };
     });
+  workspaceUser=current.user.id;remote.expectedUser=workspaceUser;
   let temporaryState = null;
   if (navigator.onLine) {
     const check = await client.rpc('capo_access_state');
@@ -236,26 +240,68 @@ export async function enterWorkspace() {
       if (!busy) await hooks.refresh?.();
     },
   });
-  async function logout() {
-    busy = true;
-    try {
-      await hooks.flush?.();
+  sessionChanged=()=>{
+    if(busy)return;
+    engine.stopped=true;root.inert=true;
+    queueMicrotask(async()=>{
       await engine.stop();
-      store.lock();
-      root.innerHTML = "";
-      document.getElementById("modal").close();
-      await client.auth.signOut({ scope: "local" });
+      try{await hooks.flush?.();}catch{}
+      store.lock();panel.remove();document.getElementById('modal').close();
+      root.innerHTML='<main class="card padded auth-card"><h1>La sesión cambió en otra ventana</h1><p>Los datos y cambios pendientes de la cuenta anterior se conservan separados. Volvé a abrir CAPO para verificar la cuenta conectada.</p><button id="account-verify">Verificar cuenta</button></main>';
+      root.inert=false;root.querySelector('button').onclick=()=>location.reload();
+    });
+  };
+  async function accountTransition(operation) {
+    if(busy)return;
+    busy=true;root.inert=true;
+    const progress=document.getElementById('cloud-message');if(progress)progress.textContent='Comprobando guardado y sincronización…';
+    try {
+      await settleAccount({flush:hooks.flush,engine,store});
+      await operation();
+      store.lock();useAccountStore(null);
+      root.innerHTML='';panel.remove();document.getElementById('modal').close();
       location.reload();
-    } catch (e) {
-      busy = false;
-      notice = "No se cerró la sesión: " + e.message;
+    } catch(error) {
+      busy=false;root.inert=false;
+      notice=error.message||'No se completó la operación. La cuenta y sus datos se conservan.';
+      const message=document.getElementById('cloud-message');if(message)message.textContent=notice;
       renderPanel();
+      if(!store.locked&&engine.stopped){engine.stopped=false;engine.start();}
     }
+  }
+  async function logout() {
+    await accountTransition(async()=>{
+      const result=await client.auth.signOut({scope:'local'});
+      if(result.error)throw Error('No se pudo confirmar el cierre de sesión. Revisá la conexión y reintentá.');
+    });
+  }
+  function showAccount() {
+    const d=dialog('Mi cuenta',`<dl><dt>Nombre</dt><dd>${esc(store.profile.display_name)}</dd><dt>Correo</dt><dd>${esc(current.user.email)}</dd><dt>Rol</dt><dd>${esc({admin:'Administrador',auditor:'Auditor',direction:'Dirección'}[store.profile.role])}</dd></dl><p>Antes de cerrar sesión o cambiar la contraseña se comprueba que no queden cambios ni conflictos pendientes de sincronización. Los datos locales permanecen separados por cuenta.</p><button id="account-logout" class="secondary">Cerrar sesión</button><hr><h3>Cambiar contraseña</h3><form id="capo-account-password"><label>Contraseña actual<input name="currentPassword" type="password" autocomplete="current-password" maxlength="1024" required></label><label>Contraseña nueva<input name="newPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Repetir contraseña nueva<input name="confirmation" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><button class="primary" type="submit">Cambiar contraseña</button></form>`);
+    d.querySelector('#account-logout').onclick=logout;
+    const form=d.querySelector('form');
+    form.onsubmit=async event=>{
+      event.preventDefault();if(busy)return;
+      if(form.elements.newPassword.value!==form.elements.confirmation.value){d.querySelector('#cloud-message').textContent='Las contraseñas nuevas no coinciden.';return;}
+      if(!navigator.onLine){d.querySelector('#cloud-message').textContent='Conectate a CAPO para cambiar la contraseña.';return;}
+      const currentPassword=form.elements.currentPassword.value,password=form.elements.newPassword.value;
+      const button=form.querySelector('[type=submit]');button.disabled=true;
+      await accountTransition(async()=>{
+        const result=await client.functions.invoke('capo-admin',{body:{action:'change-password',current_password:currentPassword,password}});
+        if(result.error||!result.data?.ok){
+          let message='No se confirmó el cambio de contraseña.';
+          if(result.error?.context)try{message=(await result.error.context.json()).error||message;}catch{}
+          throw Error(message);
+        }
+        form.reset();
+        current=await signIn(client,current.user.email,password);
+      });
+      button.disabled=false;
+    };
   }
   function renderPanel() {
     connectionDisplay();
     const expanded = panel.querySelector("details")?.open || false;
-    panel.innerHTML = `<details><summary>${esc(labels[status.state])} · ${status.pending} pendiente(s)${status.conflicts ? ` · ${status.conflicts} conflicto(s)` : ""}</summary><p>${esc(store.profile.display_name)} · ${esc({ admin: "Administrador", auditor: "Auditor", direction: "Dirección" }[store.profile.role])}</p><p>${esc(status.error || notice)}</p><p>Los cambios pendientes se conservan al cerrar sesión. Offline: solo información autorizada previamente, durante un máximo de 8 horas desde su verificación.</p><button id="capo-retry" class="secondary">Reintentar sincronización</button> <button id="capo-conflicts" class="secondary">Revisar conflictos</button> <button id="capo-logout" class="secondary">Cerrar sesión</button>${store.profile.role === "admin" ? '<button id="capo-users" class="secondary">Administrar usuarios</button> <button id="capo-migrate" class="secondary">Migrar respaldo local</button> <button id="capo-remote-backup" class="secondary">Exportar respaldo remoto</button>' : ""}</details>`;
+    panel.innerHTML = `<details><summary>${esc(labels[status.state])} · ${status.pending} pendiente(s)${status.conflicts ? ` · ${status.conflicts} conflicto(s)` : ""}</summary><p>${esc(store.profile.display_name)} · ${esc({ admin: "Administrador", auditor: "Auditor", direction: "Dirección" }[store.profile.role])}</p><p>${esc(status.error || notice)}</p><p>El cierre de sesión exige sincronizar los cambios y resolver los conflictos pendientes. Los datos locales se conservan por cuenta. Offline: solo información autorizada previamente, durante un máximo de 8 horas desde su verificación.</p><button id="capo-retry" class="secondary">Reintentar sincronización</button> <button id="capo-conflicts" class="secondary">Revisar conflictos</button> <button id="capo-logout" class="secondary">Cerrar sesión</button>${store.profile.role === "admin" ? '<button id="capo-users" class="secondary">Administrar usuarios</button> <button id="capo-migrate" class="secondary">Migrar respaldo local</button> <button id="capo-remote-backup" class="secondary">Exportar respaldo remoto</button>' : ""}</details>`;
     panel.querySelector("#capo-retry").onclick = () => engine.run();
     panel.querySelector("details").open = expanded;
     const recoverButton = document.createElement("button");
@@ -515,10 +561,7 @@ export async function enterWorkspace() {
       await engine.run();
       await mountUsers(root,{request:adminRequest,currentUser:current.user.id,branches:(await store.read()).branches});
     },
-    showAccount(){
-      const d=dialog('Mi cuenta',`<p>${esc(store.profile.display_name)}</p><p>${esc(current.user.email)}</p><p>${esc({admin:'Administrador',auditor:'Auditor',direction:'Dirección'}[store.profile.role])}</p><button id="account-logout" class="secondary">Cerrar sesión</button>`);
-      d.querySelector('#account-logout').onclick=logout;
-    },
+    showAccount,
     get profile() {
       return store.profile;
     },

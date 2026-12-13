@@ -17,6 +17,8 @@ export class SupabaseRemote {
         { code: "CAPO_UNAUTHORIZED" },
       );
     const user = checked(identity).user;
+    if(this.expectedUser && user.id!==this.expectedUser)
+      throw Object.assign(Error('La sesión cambió de cuenta. Los cambios anteriores se conservan separados.'),{code:'CAPO_UNAUTHORIZED'});
     const result = await this.client
       .from("capo_members")
       .select("*")
@@ -55,6 +57,9 @@ export class SupabaseRemote {
     return Promise.all(rows.map((r) => this.hydrate(r)));
   }
   async hydrate(r) {
+    // Tombstones retain metadata for revisions, but archived evidence is not
+    // downloadable. Never turn a correctly denied archive into a sync failure.
+    if(r.deleted)return structuredClone(r);
     return hydrateRecord(r, async (path) =>
       checked(await this.bucket.download(path)),
     );

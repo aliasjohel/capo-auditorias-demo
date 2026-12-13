@@ -1,9 +1,25 @@
 import { createClient } from "@supabase/supabase-js";
 import { validatePublicConfig } from "./model.js";
 import { authStorageKey } from "../../supabase/functions/_shared/capo-project.js";
-export function authClient(config, { detectSessionInUrl = true } = {}) {
+export function accountFetch(url, expectedUser, fetcher=fetch) {
+  return async (input,init) => {
+    const destination=new URL(typeof input==='string'||input instanceof URL?input:input.url);
+    const owner=expectedUser();
+    if(owner && destination.origin===url && !destination.pathname.startsWith('/auth/v1/')) {
+      const headers=new Headers(init?.headers || (input instanceof Request?input.headers:undefined));
+      const token=(headers.get('authorization')||'').replace(/^Bearer\s+/i,'');
+      let subject;
+      try {subject=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub;}catch{}
+      // Routing isolation only. Supabase still verifies JWTs and enforces RLS.
+      if(subject!==owner)throw Error('La cuenta cambió. Volvé a abrir CAPO para verificar la sesión.');
+    }
+    return fetcher(input,init);
+  };
+}
+export function authClient(config, { detectSessionInUrl = true, expectedUser=()=>null } = {}) {
   validatePublicConfig(config);
   return createClient(config.url, config.publishableKey, {
+    global:{fetch:accountFetch(config.url,expectedUser)},
     auth: {
       flowType: "pkce",
       persistSession: true,

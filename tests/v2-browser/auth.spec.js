@@ -3,7 +3,43 @@ import {createAudit} from '../../src/domain.js';
 import {recordsOf,cleanData} from '../../src/multiuser/model.js';
 import ExcelJS from 'exceljs/dist/exceljs.min.js';
 const user = "10000000-0000-4000-8000-000000000001";
-async function mock(context, role = "admin") {
+for(const [role,label] of [['admin','Administrador'],['auditor','Auditor'],['direction','Dirección']]){
+  test(`Mi cuenta móvil: ${label} consulta identidad y cierra sesión desde el menú`,async({page,context})=>{
+    await page.setViewportSize({width:393,height:851});await mock(context,role);await page.goto('/');await login(page);
+    await expect(page.locator('.top-avatar[data-action=account]')).toBeVisible();
+    await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await page.locator('#sidebar [data-action=account]').click();
+    const modal=page.getByRole('dialog');await expect(modal).toContainText('Cuenta sintética');await expect(modal).toContainText('synthetic@example.test');await expect(modal).toContainText(label);
+    await expect(modal.getByRole('button',{name:'Cambiar contraseña',exact:true})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+    await modal.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await expect(page.locator('#capo-login')).toBeVisible();
+  });
+}
+test('cambio de contraseña propio desde Mi cuenta conserva la identidad y vuelve a abrir la sesión',async({page,context})=>{
+  await mock(context,'auditor');await page.goto('/');await login(page);await page.locator('.top-avatar[data-action=account]').click();
+  await page.getByLabel('Contraseña actual',{exact:true}).fill('synthetic-password');await page.getByLabel('Contraseña nueva',{exact:true}).fill('new-synthetic-password');await page.getByLabel('Repetir contraseña nueva').fill('new-synthetic-password');
+  await page.getByRole('button',{name:'Cambiar contraseña',exact:true}).click();await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();
+  await expect(page.locator('#capo-cloud')).toContainText('Auditor');
+});
+test('móvil bloquea salida con cola offline y cambia de Auditor a Dirección sin mezclar datos ni permisos',async({page,context})=>{
+  await page.setViewportSize({width:393,height:851});
+  const m=await mock(context,'auditor'),data=cleanData(),branch=crypto.randomUUID(),sector=crypto.randomUUID(),control=crypto.randomUUID();
+  data.branches=[{id:branch,name:'Privada de Auditor A',active:true}];data.sectors=[{id:sector,name:'Sector',active:true,order:0}];data.controls=[{id:control,sectorId:sector,name:'Control',active:true,order:0,branchIds:[]}];
+  data.audits=[createAudit(data,{branchId:branch,date:'2026-12-13',startTime:'10:00',auditor:'Auditor A',general:'Original privado'})];
+  m.records.push(...recordsOf(data).map(r=>({...r,revision:1,created_by:user})));m.branchAccess.push({branch_id:branch,can_audit:true,can_report:true});
+  await page.goto('/');await login(page);await expect(page.locator('#capo-cloud summary')).toContainText('Sincronizado');
+  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await page.getByRole('button',{name:'Auditorías en curso',exact:true}).click();await page.getByRole('button',{name:'Continuar auditoría',exact:true}).click();
+  await context.setOffline(true);await page.locator('[data-audit-field=general]').fill('Cambio privado offline');await page.locator('[data-audit-field=general]').blur();
+  await expect(page.locator('#capo-cloud summary')).toContainText('1 pendiente');
+  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await page.locator('#sidebar [data-action=account]').click();
+  await page.getByRole('dialog').getByRole('button',{name:'Cerrar sesión',exact:true}).click();await expect(page.locator('#cloud-message')).toContainText('pendiente');await expect(page.locator('#capo-login')).toHaveCount(0);
+  await context.setOffline(false);await expect(page.locator('#capo-cloud summary')).toContainText('0 pendiente',{timeout:20000});await page.getByRole('dialog').getByRole('button',{name:'Cerrar sesión',exact:true}).click();await expect(page.locator('#capo-login')).toBeVisible();
+  await context.unrouteAll({behavior:'wait'});const next='10000000-0000-4000-8000-000000000099';await mock(context,'direction',next);
+  await login(page);await expect(page.locator('#capo-cloud')).toContainText('Dirección');await expect(page.locator('#main')).not.toContainText('Privada de Auditor A');
+  const states=await page.evaluate(async({first,next})=>{const read=id=>new Promise(resolve=>{const r=indexedDB.open(`capo-v2-pvbrrjaceohzievqhqjp-${id}`,1);r.onsuccess=()=>{const db=r.result,q=db.transaction('vault').objectStore('vault').get('workspace');q.onsuccess=()=>{resolve(q.result);db.close();}}});return {first:await read(first),second:await read(next)};},{first:user,next});
+  expect(states.first.pending).toHaveLength(0);expect(states.first.data.audits[0].general).toBe('Cambio privado offline');expect(states.second.data.audits).toHaveLength(0);expect(states.second.profile.role).toBe('direction');
+});
+async function mock(context, role = "admin", accountId=user, accountEmail="synthetic@example.test") {
+  const user=accountId;
   const outbound = [];
   const records = [];
   const branchAccess = [];
@@ -20,7 +56,7 @@ async function mock(context, role = "admin") {
     const identity = {
       id: user,
       aud: "authenticated",
-      email: "synthetic@example.test",
+      email: accountEmail,
       role: "authenticated",
       app_metadata: {},
       user_metadata: {},
@@ -29,7 +65,7 @@ async function mock(context, role = "admin") {
     let value;
     if(url.pathname==='/functions/v1/capo-admin') {
       const body=req.postDataJSON();
-      if(role!=='admin'&&body.action!=='complete-password')return route.fulfill({status:403,json:{error:'Administración no autorizada'}});
+      if(role!=='admin'&&!['complete-password','change-password'].includes(body.action))return route.fulfill({status:403,json:{error:'Administración no autorizada'}});
       if(body.action==='list')return route.fulfill({status:200,json:{users:managed}});
       if(body.action==='create'){
         const u={...body,id:crypto.randomUUID(),display_name:body.first_name+' '+body.last_name,status:'Cambio de contraseña pendiente',temporary_required:true,last_sign_in_at:null};managed.push(u);
@@ -123,7 +159,7 @@ test('Gestión de usuarios visible tras Configuración: alta, sucursales, secret
   await row.getByRole('button',{name:'Editar permisos'}).click();
   await page.getByLabel('Rol',{exact:true}).selectOption('direction');await page.getByLabel('Usuario activo').uncheck();
   await page.getByRole('button',{name:'Guardar usuario'}).click();await expect(row).toContainText('Inactivo');
-  await page.getByRole('button',{name:'Mi cuenta',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('Administrador');
+  await page.locator('.top-avatar[data-action=account]').click();await expect(page.getByRole('dialog')).toContainText('Administrador');
   await page.getByRole('button',{name:'Cerrar',exact:true}).click();await page.setViewportSize({width:393,height:851});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });

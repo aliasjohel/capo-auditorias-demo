@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC4, 13/12/2026:** [Mi cuenta para todos los roles, cierre seguro y cambio de usuario móvil](MI-CUENTA-RC4.md). Publicada en el mismo HTTPS; cambio de contraseña propio verificado con Supabase. Android físico sigue pendiente.
+
 **RC3, 13/12/2026:** [Gestión de usuarios visible, altas manuales, contraseñas temporales y pruebas](GESTION-USUARIOS-RC3.md). Mismo enlace HTTPS; correo SMTP sigue pendiente, sin bloquear la administración manual.
 
 **RC2, 13/12/2026:** [corrección de firma/finalización y comparación funcional con 1.3](COMPARACION-1.3-Y-CORRECCION-RC2.md). Se conserva el mismo enlace HTTPS y las bases/colas existentes.

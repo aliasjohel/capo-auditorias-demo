@@ -84,6 +84,52 @@ export function makeAdminHandler({ getEnv, createClient }) {
         operator: identity.user.id,
         ...extra,
       });
+    if (body.action === "change-password") {
+      const state = await caller.rpc("capo_access_state");
+      if (state.error || state.data?.required)
+        return response(403, {
+          error: "Volvé a verificar el acceso de la cuenta.",
+        });
+      if (
+        typeof body.current_password !== "string" ||
+        !body.current_password ||
+        body.current_password.length > 1024 ||
+        typeof body.password !== "string" ||
+        body.password.length < 12 ||
+        body.password.length > 128 ||
+        body.password === body.current_password
+      )
+        return response(400, {
+          error:
+            "Usá una contraseña nueva de 12 a 128 caracteres, diferente de la actual.",
+        });
+      const proof = createClient(PROJECT_URL, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const verified = await proof.auth.signInWithPassword({
+        email: identity.user.email,
+        password: body.current_password,
+      });
+      if (verified.error || verified.data.user?.id !== identity.user.id)
+        return response(403, { error: "La contraseña actual no es correcta." });
+      const fresh = await caller.rpc("capo_access_state");
+      if (fresh.error || fresh.data?.required) {
+        await proof.auth.signOut({ scope: "local" });
+        return response(403, {
+          error: "El acceso cambió. Volvé a verificar la cuenta.",
+        });
+      }
+      const changed = await server.auth.admin.updateUserById(identity.user.id, {
+        password: body.password,
+      });
+      if (changed.error) {
+        await proof.auth.signOut({ scope: "local" });
+        return response(502, {
+          error: "No se pudo confirmar el cambio de contraseña.",
+        });
+      }
+      return response(200, { ok: true, reauthenticate: true });
+    }
     if (body.action === "complete-password") {
       const state = await caller.rpc("capo_access_state");
       if (state.error || !state.data?.required || state.data.expired)
