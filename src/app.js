@@ -132,6 +132,11 @@ const icons = {
   LogOut,
 };
 async function boot() {
+  // Cache the candidate shell even while the first login is pending. This does
+  // not cache Auth/API responses or activate an update over a working session.
+  if (import.meta.env.PROD && import.meta.env.VITE_CAPO_MULTIUSER && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js', {updateViaCache:'none'}).catch(() => {});
+  }
   const cloud = import.meta.env.VITE_CAPO_MULTIUSER
     ? await (await import('./multiuser/runtime.js')).enterWorkspace()
     : null;

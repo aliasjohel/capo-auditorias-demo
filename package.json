@@ -9,7 +9,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.js",
     "test:e2e": "playwright test",
-    "build:v2": "vite build --mode multiuser && node scripts/build-sw.mjs dist-v2",
+    "build:v2": "vite build --mode multiuser && node scripts/prepare-v2-shell.mjs && node scripts/build-sw.mjs dist-v2",
     "dev:v2": "vite --mode multiuser --host 127.0.0.1 --port 4174",
     "test:v2:e2e": "playwright test -c playwright.v2.config.js"
   },
@@ -32,6 +32,7 @@
     "exceljs": {
       "uuid": "^11.1.1",
       "unzipper": "0.12.5"
-    }
+    },
+    "glob": "14.0.6"
   }
 }

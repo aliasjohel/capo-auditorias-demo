@@ -1,0 +1,53 @@
+{
+  "project_ref": "pvbrrjaceohzievqhqjp",
+  "target_date": "2026-12-14",
+  "branch": "develop/v2-multiusuario",
+  "dependency_audit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "units_sql_passed": 69,
+  "demo_regression_passed": 34,
+  "v2_mock_browser_passed": 2,
+  "candidate_install": {
+    "candidate": "CAPO 2.0 acceptance",
+    "passed": 6,
+    "cases": [
+      "candidate title and metadata",
+      "stable installed identity",
+      "Chrome installability checks",
+      "definitive icon routes",
+      "offline login shell reload",
+      "secure local context"
+    ],
+    "physical_android": false,
+    "remote_requests": false
+  },
+  "live_browser": {
+    "project_ref": "pvbrrjaceohzievqhqjp",
+    "passed": 10,
+    "cases": [
+      "two real browser contexts authenticate and hydrate original video",
+      "v2 browser never opens DEMO database",
+      "auditor browser edit reaches administrator browser through live backend",
+      "offline browser edit persists in native IndexedDB queue",
+      "offline edit has not silently changed remote session",
+      "offline full reload preserves session, observations and video originals",
+      "browser reconnect reconciles queue without duplicates",
+      "online reload retains authenticated identity and synchronized data",
+      "real Direction role has read-only browser navigation",
+      "no uncaught application errors in live browser scenarios"
+    ],
+    "physical_devices": false,
+    "server": "Supabase real",
+    "browser": "Edge Windows"
+  },
+  "physical_android": "pending",
+  "definitive_published": false,
+  "role_changed": false,
+  "pat_scope_changed": false
+}

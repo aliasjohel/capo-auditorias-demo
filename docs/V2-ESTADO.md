@@ -2,6 +2,8 @@
 
 Estado al 12/12/2026 (Buenos Aires). Rama `develop/v2-multiusuario`.
 
+Actualización para la presentación del lunes: [permisos Administrator/PAT, dependencias y plan Android físico](PRESENTACION-LUNES-20261214.md). Los cinco avisos moderados fueron corregidos con `glob 14.0.6`: `npm audit` informa cero vulnerabilidades conocidas. La candidata tiene metadatos propios y prepara el shell offline antes del primer login, conservando ID e iconos. Administrator todavía no fue asignado ni se cambiaron scopes.
+
 La candidata funciona contra **CAPO auditorias**, `pvbrrjaceohzievqhqjp`. Se habilitó únicamente `supabase-capo` en desarrollo, con el PAT existente cifrado mediante DPAPI. Se aplicaron 02, 03, 04 y una revisión de seguridad; 01 conserva su huella y fecha originales. Aren y sus conexiones permanecen intactos.
 
 El [informe de resultados, pruebas y bloqueos](RESULTADOS-V2-ACEPTACION-20261212.md) sustituye los estados históricos de conexión pendiente y pruebas únicamente simuladas de los documentos anteriores.
