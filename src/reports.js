@@ -1,3 +1,4 @@
+import {historyView} from './archive-visibility.js';
 import {
   counts,
   STATES,
@@ -45,6 +46,7 @@ export function selectReport(
     throw Error("Elegí un tipo y alcance de informe válidos.");
   if (audience === "sector" && !sectorId)
     throw Error("Seleccioná el sector del informe.");
+  data=historyView(data,{includeArchived:!!filters.includeArchived});
   const restrictedSector =
     audience === "sector" ? sectorId : filters.sector || "";
   const projections = filtered(data, filters),

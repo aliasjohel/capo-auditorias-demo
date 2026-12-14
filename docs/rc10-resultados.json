@@ -1,0 +1,222 @@
+{
+  "version": "2.0.0-rc.10",
+  "unit_sql_passed": 106,
+  "multiuser_browser_cases_passed": 54,
+  "legacy_browser_cases_passed": 34,
+  "mobile_widths": [
+    320,
+    360,
+    393,
+    412,
+    568,
+    768
+  ],
+  "roles_covered_in_isolated_browser": [
+    "admin",
+    "auditor",
+    "direction"
+  ],
+  "desktop_widths": [
+    1280,
+    1920
+  ],
+  "additional_final_rechecks": {
+    "layout_and_archives": 26,
+    "sync_export_and_regressions": 6,
+    "roles_and_desktop": 3,
+    "long_names_and_catalogue": 1
+  },
+  "new_migration": "capo_test_archive_visibility",
+  "previous_migrations_repeated": false,
+  "new_hosted_fixtures_created": 0,
+  "physical_android_pending": true,
+  "published_checks": {
+    "version": "2.0.0-rc.10",
+    "results": [
+      {
+        "width": 320,
+        "home": {
+          "viewport": 320,
+          "width": 320,
+          "vertical": true
+        },
+        "normal_vertical_touch": true,
+        "whole_page_horizontal_touch": false,
+        "scoped_filters_exclude_verified_fixtures": true,
+        "published_admin_screens_checked": true,
+        "table_horizontal_behavior_valid": true
+      },
+      {
+        "width": 360,
+        "home": {
+          "viewport": 360,
+          "width": 360,
+          "vertical": true
+        },
+        "normal_vertical_touch": true,
+        "whole_page_horizontal_touch": false,
+        "scoped_filters_exclude_verified_fixtures": true,
+        "published_admin_screens_checked": true,
+        "table_horizontal_behavior_valid": true
+      },
+      {
+        "width": 393,
+        "home": {
+          "viewport": 393,
+          "width": 393,
+          "vertical": true
+        },
+        "normal_vertical_touch": true,
+        "whole_page_horizontal_touch": false,
+        "scoped_filters_exclude_verified_fixtures": true,
+        "published_admin_screens_checked": true,
+        "table_horizontal_behavior_valid": true
+      },
+      {
+        "width": 412,
+        "home": {
+          "viewport": 412,
+          "width": 412,
+          "vertical": true
+        },
+        "normal_vertical_touch": true,
+        "whole_page_horizontal_touch": false,
+        "scoped_filters_exclude_verified_fixtures": true,
+        "published_admin_screens_checked": true,
+        "table_horizontal_behavior_valid": true
+      },
+      {
+        "width": 568,
+        "home": {
+          "viewport": 568,
+          "width": 568,
+          "vertical": true
+        },
+        "normal_vertical_touch": true,
+        "whole_page_horizontal_touch": false,
+        "scoped_filters_exclude_verified_fixtures": true,
+        "published_admin_screens_checked": true,
+        "table_horizontal_behavior_valid": true
+      },
+      {
+        "width": 768,
+        "home": {
+          "viewport": 768,
+          "width": 768,
+          "vertical": true
+        },
+        "normal_vertical_touch": true,
+        "whole_page_horizontal_touch": false,
+        "scoped_filters_exclude_verified_fixtures": true,
+        "published_admin_screens_checked": true,
+        "table_horizontal_behavior_valid": true
+      }
+    ],
+    "failed": false,
+    "physical_android": false,
+    "remote_business_writes": 0,
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/"
+  },
+  "registry": {
+    "verified_test_registry_entries": 30,
+    "all_records_payloads_evidence_members_and_permissions_unchanged": true
+  },
+  "final_data_integrity": {
+    "historical_data_unchanged": true,
+    "registry": [
+      {
+        "kind": "audit",
+        "n": 12
+      },
+      {
+        "kind": "branch",
+        "n": 4
+      },
+      {
+        "kind": "control",
+        "n": 7
+      },
+      {
+        "kind": "sector",
+        "n": 7
+      }
+    ]
+  },
+  "public_artifact_integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "publication": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "a95cc0ccfb123f1a88d9ebed03c4ca197c531aba",
+    "definitive": false
+  },
+  "table_absolute_label_cause": {
+    "before": {
+      "root": 640,
+      "innerWidth": 320,
+      "viewport": 320,
+      "tables": [
+        {
+          "width": 286,
+          "scroll": 716,
+          "overflow": "auto",
+          "position": "static"
+        }
+      ],
+      "absolute": [
+        {
+          "cls": "art-clip",
+          "right": 0
+        },
+        {
+          "cls": "art-check",
+          "right": 0
+        },
+        {
+          "cls": "sr-only",
+          "right": 640.28125,
+          "offsetParent": ""
+        },
+        {
+          "cls": "",
+          "right": 0
+        }
+      ]
+    },
+    "after": {
+      "root": 320,
+      "innerWidth": 320,
+      "viewport": 320,
+      "tables": [
+        {
+          "width": 286,
+          "scroll": 716,
+          "overflow": "auto",
+          "position": "relative"
+        }
+      ],
+      "absolute": [
+        {
+          "cls": "art-clip",
+          "right": 0
+        },
+        {
+          "cls": "art-check",
+          "right": 0
+        },
+        {
+          "cls": "sr-only",
+          "right": 640.28125,
+          "offsetParent": "table-scroll"
+        },
+        {
+          "cls": "",
+          "right": 0
+        }
+      ]
+    }
+  }
+}

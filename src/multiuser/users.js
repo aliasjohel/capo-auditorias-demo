@@ -1,3 +1,4 @@
+import {catalogAvailable} from '../catalog.js';
 import {filterUsers} from "./user-filter.js";
 const esc = (value) =>
   String(value ?? "").replace(
@@ -66,7 +67,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
     const visible=filterUsers(users,query,state);
     root.querySelector("#user-result-count").textContent=`${visible.length} usuario(s) · ${users.length} en total`;
     root.querySelector("#users-list").innerHTML =
-      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${visible.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${userActions(u)}</td></tr>`).join("")}</tbody></table></div>`;
+      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${visible.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.filter(p=>!branches.find(b=>b.id===p.branch_id)?.testData).map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${userActions(u)}</td></tr>`).join("")}</tbody></table></div>`;
     root
       .querySelectorAll("[data-user-edit]")
       .forEach(
@@ -132,7 +133,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
       )
       .join(
         "",
-      )}</select></label></div><label class="checkbox"><input name="active" type="checkbox" ${!user || user.active ? "checked" : ""}> Usuario activo</label><p id="role-description"></p><fieldset id="branch-permissions"><legend>Permisos por sucursal</legend><label class="checkbox"><input type="checkbox" id="all-branches"> Seleccionar todas las sucursales actuales</label>${branches
+      )}</select></label></div><label class="checkbox"><input name="active" type="checkbox" ${!user || user.active ? "checked" : ""}> Usuario activo</label><p id="role-description"></p><fieldset id="branch-permissions"><legend>Permisos por sucursal</legend><label class="checkbox"><input type="checkbox" id="all-branches"> Seleccionar todas las sucursales actuales</label>${branches.filter(catalogAvailable)
       .map((b) => {
         const p = user?.branches.find((p) => p.branch_id === b.id);
         return `<fieldset><legend>${esc(b.name)}</legend><label class="checkbox"><input type="checkbox" name="branch" value="${b.id}" ${p ? "checked" : ""}> Consultar sucursal</label><label class="checkbox"><input type="checkbox" name="audit:${b.id}" ${p?.can_audit ? "checked" : ""}> Realizar auditorías</label><label class="checkbox"><input type="checkbox" name="report:${b.id}" ${p?.can_report ? "checked" : ""}> Emitir informes</label></fieldset>`;
@@ -181,7 +182,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
           email: data.get("email"),
           role: data.get("role"),
           active: data.has("active"),
-          branches: data
+          branches: [...(user?.branches||[]).filter(p=>!branches.some(b=>b.id===p.branch_id&&catalogAvailable(b))),...data
             .getAll("branch")
             .map((branch_id) => ({
               branch_id,
@@ -189,7 +190,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
                 data.get("role") === "auditor" &&
                 data.has("audit:" + branch_id),
               can_report: data.has("report:" + branch_id),
-            })),
+            }))],
         };
       try {
         const result = await request(payload);

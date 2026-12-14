@@ -1,0 +1,51 @@
+import {test,expect} from '@playwright/test';
+import {mock,login,user} from './layout-fixture.js';
+import {cleanData,recordsOf} from '../../src/multiuser/model.js';
+import {createAudit} from '../../src/domain.js';
+import {writeFile} from 'node:fs/promises';
+test.use({actionTimeout:7000});
+async function measurements(page){return page.evaluate(()=>{
+ const viewport=document.documentElement.clientWidth;
+ const offenders=[...document.querySelectorAll('body *')].filter(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return r.width&&r.height&&s.visibility!=='hidden'&&s.display!=='none'&&r.right>viewport+1&&!e.closest('#sidebar,dialog:not([open]),.table-scroll');}).map(e=>({tag:e.tagName,cls:e.className,id:e.id,right:Math.round(e.getBoundingClientRect().right),width:Math.round(e.getBoundingClientRect().width),minWidth:getComputedStyle(e).minWidth}));
+ return {viewport,scrollWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,offenders};
+});}
+function seed(m){const d=cleanData(),b=crypto.randomUUID(),s=crypto.randomUUID();d.branches=[{id:b,name:'Sucursal de control de diseño',active:true}];d.sectors=[{id:s,name:'Sector de control',active:true,order:0}];d.controls=[{id:crypto.randomUUID(),name:'Punto con descripción de comprobación',sectorId:s,branchIds:[],active:true,order:0,description:'Descripción de prueba local'}];d.audits=[createAudit(d,{branchId:b,date:'2026-12-13',startTime:'10:00',auditor:'Cuenta de prueba local'})];const completed=createAudit(d,{branchId:b,date:'2026-12-12',startTime:'11:00',auditor:'Cuenta de prueba local'});completed.status='completed';completed.items[0].status='observed';completed.items[0].observation='Observación conservada para verificar el detalle y los informes';d.audits.push(completed);m.records.push(...recordsOf(d).map(r=>({...r,revision:1,created_by:user})));m.branchAccess.push({branch_id:b,can_audit:true,can_report:true});return d;}
+
+async function assertLayout(page,label){
+ await page.evaluate(()=>document.fonts.ready);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ const r=await measurements(page);expect.soft(r.scrollWidth,`${label}: document ${JSON.stringify(r.offenders)}`).toBeLessThanOrEqual(r.viewport+1);
+ const clipped=await page.evaluate(()=>[...document.querySelectorAll('button,.file-button,input:not([type=file]),select,textarea,.breadcrumb strong')].filter(e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);if(!b.width||!b.height||s.visibility==='hidden'||e.closest('#sidebar,dialog:not([open]),.table-scroll'))return false;return b.right>document.documentElement.clientWidth+1||b.left< -1||(e.matches('button,.breadcrumb strong')&&e.scrollWidth>e.clientWidth+2);}).map(e=>({tag:e.tagName,label:(e.getAttribute('aria-label')||e.textContent).trim().slice(0,55),width:Math.round(e.getBoundingClientRect().width),scroll:e.scrollWidth,client:e.clientWidth})));
+ expect.soft(clipped,`${label}: clipped controls`).toEqual([]);
+ await page.evaluate(()=>scrollTo(10000,0));expect.soft(await page.evaluate(()=>scrollX),`${label}: page horizontal scroll`).toBe(0);
+}
+async function tap(p,l){await l.scrollIntoViewIfNeeded();await l.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));const t=await l.evaluate(e=>{const b=e.getBoundingClientRect();return{x:b.x+b.width/2-visualViewport.offsetLeft,y:b.y+b.height/2-visualViewport.offsetTop}});await p.touchscreen.tap(t.x,t.y);}
+async function nav(p,name){const menu=p.getByRole('button',{name:'Abrir menú',exact:true});if(await menu.isVisible()&&!await p.locator('#sidebar').evaluate(e=>e.classList.contains('open')))await tap(p,menu);await tap(p,p.locator('#sidebar').getByRole('button',{name,exact:true}));await expect(p.locator('#sidebar').getByRole('button',{name,exact:true})).toHaveClass(/selected/);}
+
+for(const role of ['admin','auditor','direction'])for(const width of [320,360,393,412,568,768])test(`diseño móvil ${role} ${width}px: pantallas formularios y diálogos`,async({browser})=>{
+ test.setTimeout(90000);const context=await browser.newContext({viewport:{width,height:851},isMobile:true,hasTouch:true});const m=await mock(context,role),d=seed(m);const p=await context.newPage();await p.goto('/');await assertLayout(p,'login');await login(p);await expect(p.locator('#capo-cloud summary')).toContainText('Sincronizado');await expect(p.locator('.dashboard-grid tbody tr')).toHaveCount(1);await assertLayout(p,'Inicio cargado');if(role!=='admin')await expect(p.locator('#main [data-page=settings]')).not.toBeVisible();
+ if(width===393)await p.screenshot({path:`_work/rc10-home-${role}.png`,fullPage:true});
+ const table=p.locator('.dashboard-grid .table-scroll');expect(await table.evaluate(e=>{e.scrollLeft=10000;return e.scrollLeft})).toBeGreaterThan(0);expect(await p.evaluate(()=>scrollX)).toBe(0);
+ await p.evaluate(()=>scrollTo(0,300));expect(await p.evaluate(()=>scrollY)).toBeGreaterThan(0);await p.evaluate(()=>scrollTo(0,0));
+ await tap(p,p.getByRole('button',{name:'Abrir menú',exact:true}));await assertLayout(p,'menú abierto');await tap(p,p.locator('#sidebar').getByRole('button',{name:'Inicio',exact:true}));
+ if(role!=='direction'){
+  await nav(p,'Iniciar control');await assertLayout(p,'Iniciar control');await nav(p,'Auditorías en curso');await assertLayout(p,'Borradores');await tap(p,p.getByRole('button',{name:'Continuar auditoría',exact:true}));await assertLayout(p,'Checklist');await tap(p,p.locator('[data-action=sign-sector]'));await assertLayout(p,'Firma sector');await tap(p,p.getByRole('button',{name:'Cerrar',exact:true}));await tap(p,p.getByRole('button',{name:'Revisar y finalizar',exact:true}));await assertLayout(p,'Revisión final');await tap(p,p.getByRole('button',{name:'Cerrar',exact:true}));
+ }
+ await nav(p,'Cronograma e historial');await assertLayout(p,'Historial');await tap(p,p.locator('[data-action=detail]').first());await assertLayout(p,'Detalle');await tap(p,p.getByRole('button',{name:'Cerrar',exact:true}));await nav(p,'Informes');await assertLayout(p,'Informes');await tap(p,p.getByRole('button',{name:'Generar informe',exact:true}));await assertLayout(p,'Opciones de informe');await tap(p,p.getByRole('button',{name:'Cerrar',exact:true}));await nav(p,'Copias de seguridad');await assertLayout(p,'Respaldos');
+ if(role==='admin'){
+  await nav(p,'Configuración');for(const tab of ['branches','sectors','controls']){await tap(p,p.locator(`[data-action=config-tab][data-id="${tab}"]`));await assertLayout(p,`Catálogo ${tab}`);await tap(p,p.locator('#catalog-list [data-action=config-edit]').first());await assertLayout(p,`Editar ${tab}`);await tap(p,p.getByRole('button',{name:'Cancelar',exact:true}));}
+  await nav(p,'Gestión de usuarios');await expect(p.locator('#users-message')).toContainText('Lista verificada');await assertLayout(p,'Personal');await tap(p,p.getByRole('button',{name:'Crear usuario',exact:true}));await assertLayout(p,'Crear usuario');await tap(p,p.getByRole('button',{name:'Cancelar',exact:true}));
+ }
+ await tap(p,p.locator('.top-avatar[data-action=account]'));await assertLayout(p,'Mi cuenta');await tap(p,p.getByRole('button',{name:'Cambiar contraseña',exact:true}));await assertLayout(p,'Cambiar contraseña');await tap(p,p.getByRole('button',{name:'Cerrar',exact:true}));
+ if(width===320||width===393){await nav(p,'Inicio');await p.evaluate(()=>document.documentElement.style.fontSize='20px');await assertLayout(p,'Inicio texto 125%');await nav(p,'Cronograma e historial');await assertLayout(p,'Historial texto 125%');}
+ await context.close();
+});
+for(const width of [1280,1920])test(`diseño escritorio ${width}px conserva cuadrícula y tablas`,async({page,context})=>{
+ await page.setViewportSize({width,height:1000});const m=await mock(context);seed(m);await page.goto('/');await login(page);await expect(page.locator('#capo-cloud summary')).toContainText('Sincronizado');await expect(page.locator('.dashboard-grid tbody tr')).toHaveCount(1);expect(await page.locator('.dashboard-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(2);await assertLayout(page,'Escritorio');await page.screenshot({path:`_work/rc10-desktop-${width}.png`,fullPage:true});
+});
+test('tabla móvil contiene la etiqueta accesible y mantiene desplazamiento interno',async({page,context})=>{
+ await page.setViewportSize({width:320,height:851});const m=await mock(context);seed(m);await page.goto('/');await login(page);await expect(page.locator('#capo-cloud summary')).toContainText('Sincronizado');await expect(page.locator('.dashboard-grid tbody tr')).toHaveCount(1);
+ await assertLayout(page,'Tabla cargada');expect(await page.locator('.dashboard-grid .sr-only').evaluate(e=>e.offsetParent.className)).toBe('table-scroll');expect(await page.locator('.dashboard-grid .table-scroll').evaluate(e=>e.scrollWidth>e.clientWidth)).toBe(true);
+});
+test('textos largos válidos no desbordan tarjetas y diálogos móviles',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:320,height:851},isMobile:true,hasTouch:true}),page=await context.newPage();const m=await mock(context),d=seed(m),long='Sucursal'+('a'.repeat(190));d.branches[0].name=long;d.sectors[0].name=long;d.controls[0].name='Control '+('detallado '.repeat(16));d.audits.forEach(a=>{a.branch.name=long;a.items.forEach(i=>i.sectorName=long);});m.records.splice(0,m.records.length,...recordsOf(d).map(r=>({...r,revision:1,created_by:user})));await page.goto('/');await login(page);await expect(page.locator('#capo-cloud summary')).toContainText('Sincronizado');await assertLayout(page,'Inicio nombre largo');await nav(page,'Iniciar control');await assertLayout(page,'Formulario nombre largo');await nav(page,'Auditorías en curso');await assertLayout(page,'Borrador nombre largo');await tap(page,page.getByRole('button',{name:'Continuar auditoría',exact:true}));await assertLayout(page,'Editor nombre largo');await nav(page,'Cronograma e historial');await page.locator('[data-action=detail]').first().click();await assertLayout(page,'Detalle nombre largo');await tap(page,page.getByRole('button',{name:'Cerrar',exact:true}));await nav(page,'Configuración');await tap(page,page.locator('[data-action=config-tab][data-id=controls]'));await assertLayout(page,'Catálogo nombre largo');
+});

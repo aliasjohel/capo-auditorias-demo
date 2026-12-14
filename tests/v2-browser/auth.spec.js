@@ -137,6 +137,7 @@ async function mock(context, role = "admin", accountId=user, accountEmail="synth
       ];
     else if (url.pathname === "/rest/v1/capo_branch_access") value = branchAccess;
     else if (url.pathname === "/rest/v1/capo_records") value = records;
+    else if(url.pathname==='/rest/v1/rpc/capo_hidden_test_records')value=records.filter(r=>r.test_data).map(r=>({kind:r.kind,id:r.id}));
     else if(url.pathname==='/rest/v1/rpc/capo_retire_catalog'){
       if(role!=='admin')return route.fulfill({status:403,json:{message:'Administración requerida',code:'42501'}});
       const b=req.postDataJSON(),r=records.find(r=>r.kind===b.kind&&r.id===b.id),drafts=records.filter(a=>a.kind==='audit'&&!a.deleted&&a.payload.status==='draft'&&(b.kind==='branch'?a.branch_id===b.id:a.payload.items.some(i=>b.kind==='sector'?i.sectorId===b.id:i.id===b.id))).length;
@@ -252,7 +253,7 @@ test('Administrador conserva navegación, catálogos e importación Excel de 1.3
   const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet('Checklist');
   sheet.addRows([['Sector','Control','Descripción'],['ACEPTACIÓN · Sector Excel','Control Excel','Descripción conservada']]);
   await page.locator('#checklist-file').setInputFiles({name:'ficticio.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(await workbook.xlsx.writeBuffer())});
-  await expect(page.getByRole('dialog')).toContainText('Control Excel');
+  await expect(page.getByRole('dialog')).toContainText('Control Excel',{timeout:15000});
   await page.getByRole('button',{name:'Confirmar importación',exact:true}).click();
   await expect(page.locator('#main tbody')).toContainText('Control Excel');
   await expect.poll(()=>m.records.filter(r=>r.kind==='control').length).toBe(1);

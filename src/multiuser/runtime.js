@@ -1,4 +1,5 @@
 import {catalogRetirement} from './catalog.js';
+import {assertReportVisible} from '../archive-visibility.js';
 import {
   PROJECT_REF,
   PROJECT_URL,
@@ -569,6 +570,9 @@ export async function enterWorkspace() {
       if (this.reportData(audits).length !== audits.length)
         throw Error("El informe incluye sucursales sin permiso de emisión.");
       if (navigator.onLine) {
+        const hidden=await client.rpc('capo_hidden_test_records');
+        if(hidden.error)throw Error('No se pudo verificar el archivo de pruebas antes de emitir el informe. Reintentá con conexión.');
+        assertReportVisible(audits,hidden.data);
         const result = await client.rpc("capo_check_report", {
           ids: audits.map((a) => a.id),
         });
@@ -576,7 +580,7 @@ export async function enterWorkspace() {
           throw Error(
             "El servidor no autorizó el informe. Volvé a verificar tus permisos.",
           );
-      }
+      }else assertReportVisible(audits,Object.values((await store.get()).base).filter(r=>r.test_data));
     },
     canEditAudit(id){
       const owner=store.cachedBase?.['audit:'+id]?.created_by||(store.cachedPending?.some(p=>p.kind==='audit'&&p.id===id&&p.expected_revision===0)?store.user:null);

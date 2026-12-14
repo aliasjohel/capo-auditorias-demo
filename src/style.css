@@ -1302,6 +1302,8 @@ legend {
   flex-shrink: 0;
 }
 .table-scroll {
+  /* Keep absolute accessible headings inside the table's scroll area. */
+  position: relative;
   overflow-x: auto;
 }
 table {
@@ -1602,7 +1604,7 @@ figcaption {
     display: none;
   }
   .dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .quick-body {
     display: grid;
@@ -2293,7 +2295,7 @@ td .text-button,
 .cloud-panel { position: fixed; bottom: 12px; right: 12px; z-index: 40; max-width: min(430px,94vw); max-height: 55vh; overflow: auto; background: #fff; border: 2px solid var(--capo-cloud-border); border-radius: 12px; padding: 12px; box-shadow: 0 4px 16px #0002; }
 .cloud-panel summary { cursor:pointer; font-weight:700; }
 .cloud-panel button { margin: 5px 0; }
-#sidebar [hidden], #video-limits-form[hidden] { display:none!important; }
+#sidebar [hidden], [data-page][hidden], #video-limits-form[hidden] { display:none!important; }
 @media print { .cloud-panel { display:none!important; } }
 .top-avatar[data-action] { border: 0; cursor: pointer; }
 #user-editor label:not(.checkbox), .user-secret label:not(:has([type=checkbox])) { display: grid; gap: 6px; margin: 12px 0; }
@@ -2311,6 +2313,7 @@ td .text-button,
  #catalog-list thead { display:none; }
  #catalog-list tr { display:block;border:1px solid #ddd;border-radius:10px;padding:12px;margin:12px; }
  #catalog-list td { display:block;padding:6px 0;border:0; }
+ #catalog-list td strong { white-space:normal; }
  #catalog-list td::before { content:attr(data-label);display:block;font-weight:700;font-size:12px; }
  #catalog-list .row-actions { flex-wrap:wrap; }
 }
@@ -2334,8 +2337,21 @@ td .text-button,
 @media (max-width:560px) {
   .cloud-panel { position:static; max-width:none; width:calc(100% - 24px); margin:12px; max-height:none; }
   .topbar:has(.top-avatar[data-action]) .top-tools { gap:8px; }
-  .topbar:has(.top-avatar[data-action]) .connection { max-width:150px; white-space:normal; text-align:center; }
+  .topbar:has(.top-avatar[data-action]) .connection { max-width:clamp(88px,28vw,150px); white-space:normal; text-align:center; }
   .topbar:has(.top-avatar[data-action]) .breadcrumb { min-width:0; }
-  .topbar:has(.top-avatar[data-action]) .breadcrumb strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .topbar:has(.top-avatar[data-action]) .breadcrumb strong { min-width:0; overflow:visible; overflow-wrap:anywhere; white-space:normal; }
   .top-avatar[data-action] { width:32px; height:32px; }
+}
+@media (max-width:900px) {
+  /* Allow user-supplied names to wrap instead of increasing intrinsic widths. */
+  #main, dialog { overflow-wrap:anywhere; }
+  #main button, dialog button { overflow-wrap:normal; }
+  #main .sector-tabs button { overflow-wrap:anywhere; }
+  .draft-card h2, .draft-card p, .modal-heading h2, .report-title, .page-heading h1, .sector-tabs button,
+  .detail-control h3, .profile, .modal-body p { overflow-wrap:anywhere; }
+  .modal-heading h2, .profile > div, .form-grid > label { min-width:0; }
+  input, select, textarea { min-width:0; max-width:100%; }
+  .sector-tabs button { min-width:0; max-width:100%; }
+  .control-head > div { min-width:0; max-width:100%; }
+  .control-head .eyebrow { overflow-wrap:anywhere; }
 }

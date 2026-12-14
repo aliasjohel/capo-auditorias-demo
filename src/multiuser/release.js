@@ -1,1 +1,1 @@
-export const CANDIDATE_RELEASE = "2.0.0-rc.9";
+export const CANDIDATE_RELEASE = "2.0.0-rc.10";

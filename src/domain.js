@@ -1,3 +1,4 @@
+import {historyView} from './archive-visibility.js';
 import {catalogAvailable} from './catalog.js';
 import {
   rootControlId,
@@ -123,6 +124,7 @@ export function progress(a) {
     : 0;
 }
 export function history(data, branchId, controlId, excludeId) {
+  data=historyView(data,{includeArchived:true});
   return data.audits
     .filter(
       (a) =>
@@ -261,6 +263,7 @@ export function validateAudit(a, data, { validateLinks = true } = {}) {
   return errors;
 }
 export function filtered(data, f = {}) {
+  data=historyView(data,{includeArchived:!!f.includeArchived});
   return data.audits
     .filter(
       (a) =>

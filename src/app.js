@@ -1,3 +1,4 @@
+import {historyView,historyOptions} from './archive-visibility.js';
 import {repairDeniedChanges} from './multiuser/rejected.js';
 import {catalogAvailable,filterCatalog,catalogDrafts,retireCatalog} from './catalog.js';
 import { reportPdfBlob, printReportPdf } from "./pdf.js";
@@ -400,7 +401,7 @@ async function boot() {
         ? "Auditoría en curso"
         : routes.find((r) => r[0] === page)?.[1] || "CAPO";
     $("#app").innerHTML =
-      `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="Icono CAPO"></span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.filter(([id])=>id!=="users"||cloud?.profile.role==="admin").map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && data.audits.some((a) => a.status === "draft") ? `<b>${data.audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}${cloud ? `<button data-action="account" class="nav-item" aria-label="Mi cuenta">${icon("user-round")}<span>Mi cuenta</span></button>` : ""}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span>${cloud ? '<button type="button" class="top-avatar" data-action="account" aria-label="Mi cuenta">AU</button>' : '<span class="top-avatar">AU</span>'}</div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : page === "users" ? '<div id="users-root"></div>' : backup()}</main><footer><span>CAPO v1.3.1 DEMO · demo.4 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
+      `<aside id="sidebar"><a class="brand" href="#home"><span class="brand-mark"><img src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="Icono CAPO"></span><span>CAPO<small>AUDITORÍAS</small></span></a><div class="nav-label">ESPACIO DE TRABAJO</div><nav>${routes.filter(([id])=>id!=="users"||cloud?.profile.role==="admin").map(([id, label, ic]) => `<button data-action="nav" data-page="${id}" aria-label="${label}" class="nav-item ${page === id || (page === "audit" && id === "drafts") ? "selected" : ""}">${icon(ic)}<span>${label}</span>${id === "drafts" && historyView(data).audits.some((a) => a.status === "draft") ? `<b>${historyView(data).audits.filter((a) => a.status === "draft").length}</b>` : ""}</button>`).join("")}${cloud ? `<button data-action="account" class="nav-item" aria-label="Mi cuenta">${icon("user-round")}<span>Mi cuenta</span></button>` : ""}</nav><div class="sidebar-bottom"><div class="local-mode">${icon("shield-check")}<div>Espacio local<small>Datos en este dispositivo</small></div></div><div class="profile"><span class="avatar">AU</span><div>Equipo de auditoría<small>DEMO · sin sincronización remota</small></div></div></div></aside><div class="workspace"><header class="topbar"><div class="breadcrumb">${button("menu", icon("menu"), "icon-button mobile-only", 'aria-label="Abrir menú"')}<span>Gestión de sucursales</span>${icon("chevron-right")}<strong>${title}</strong></div><div class="top-tools"><span class="connection ${navigator.onLine ? "" : "offline"}">${icon(navigator.onLine ? "wifi" : "wifi-off")}${navigator.onLine ? "Red disponible · internet no verificado" : "Sin red detectada"}</span>${cloud ? '<button type="button" class="top-avatar" data-action="account" aria-label="Mi cuenta">AU</button>' : '<span class="top-avatar">AU</span>'}</div></header><main id="main"><div class="demo-banner" role="note"><strong>VERSIÓN DE DEMOSTRACIÓN</strong> · Checklist ficticio · Sin sincronización remota. Usá únicamente datos de prueba.</div>${page === "home" ? home() : page === "new" ? newForm() : page === "drafts" ? drafts() : page === "audit" ? editor() : page === "history" || page === "reports" ? historyPage() : page === "settings" ? settings() : page === "users" ? '<div id="users-root"></div>' : backup()}</main><footer><span>CAPO v1.3.1 DEMO · demo.4 · Datos guardados en este dispositivo · Sin sincronización remota</span><span id="save-state"></span></footer></div>`;
     decorate();
     updateSave();
     cloud?.decorate();
@@ -413,12 +414,13 @@ async function boot() {
     return `<div class="empty">${icon("clipboard-list")}<h3>${title}</h3><p>${body}</p>${action}</div>`;
   }
   function home() {
-    const m = metrics(data),
-      recent = data.audits
+    const visible=historyView(data);
+    const m = metrics(visible),
+      recent = visible.audits
         .filter((a) => a.status === "completed")
         .sort(auditOrder)
         .slice(0, 5),
-      draft = data.audits.filter((a) => a.status === "draft");
+      draft = visible.audits.filter((a) => a.status === "draft");
     return `${heading("PANEL GENERAL", "Cada control cuenta.", "Todo lo que necesitás para acompañar tus sucursales.")}<section class="welcome"><div><span class="pill">CONTROL, ORDEN Y SEGUIMIENTO</span><h2>Una visita. Toda la información.</h2><p>Registrá tus controles y evidencias.<br>El historial se organiza automáticamente.</p></div><div class="welcome-art" aria-hidden="true"><div class="art-sheet"><div class="art-clip"></div><b>CAPO <span>CHECKLIST</span></b><div>✓ <em></em></div><div>✓ <em></em></div><div>✓ <em></em></div><small>Todo bajo control</small></div><span class="art-check">${icon("check-check")}</span></div></section><div class="stats">${[
       ["Auditorías realizadas", m.completed, "clipboard-list", "red"],
       ["Sucursales visitadas", m.branches, "building-2", "blue"],
@@ -444,8 +446,8 @@ async function boot() {
       )}</select></label><label>Fecha *<input type="date" name="date" value="${localDate()}" required></label><label>Hora de inicio *<input type="time" name="startTime" value="${new Date().toTimeString().slice(0, 5)}" required></label><label class="full">Nombre del auditor *<input name="auditor" maxlength="${cloud?200:160}" placeholder="Nombre y apellido" value="${esc(newAuditIdentity?.display_name || '')}" ${cloud?'readonly aria-readonly="true"':''} required></label><label class="full">Responsable de la sucursal<input name="responsible" maxlength="160" placeholder="Opcional"></label><label class="full">Observaciones generales<textarea name="general" rows="3" placeholder="Información adicional de la visita"></textarea></label></div><div class="form-footer">${button("nav", "Cancelar", "secondary", 'data-page="home"')}<button class="primary" type="submit">${icon("clipboard-plus")} Comenzar auditoría</button></div></form><aside class="card padded help-card">${icon("shield-check")}<h2>Una sola carga, todo conectado</h2><p>Tu progreso se guarda al completar cada campo. Podés cerrar la aplicación y continuar más tarde.</p><hr><p>El checklist se copia al iniciar la visita: los cambios futuros no alterarán esta auditoría.</p>${button("nav", "Administrar sucursales y controles", "text-button", 'data-page="settings"')}</aside></div>`;
   }
   function drafts() {
-    const rows = data.audits.filter((a) => a.status === "draft");
-    return `${heading("TRABAJO GUARDADO", "Auditorías en curso", "Continuá donde lo dejaste. Tus borradores se guardan automáticamente.")}<section class="card">${rows.length ? `<div class="draft-grid">${rows.map((a) => `<article class="draft-card"><div>${badge("draft")}<span class="muted">${fmt(a.date)}</span></div><h2>${esc(a.branch.name)}</h2><p>${esc(a.auditor)} · ${esc(a.startTime)}</p><div class="progress"><span style="width:${progress(a)}%"></span></div><p>${progress(a)}% completado · ${a.items.length} controles</p>${!cloud||cloud.canEditAudit(a.id)?button("resume", "Continuar auditoría", "primary", `data-id="${a.id}"`):button("detail","Ver detalle","secondary",`data-id="${a.id}"`)} ${!cloud||cloud.profile.role==='admin'?button("delete-draft", icon("trash-2"), "icon-button", `data-id="${a.id}" aria-label="Eliminar borrador"`):""}</article>`).join("")}</div>` : empty("No hay auditorías en curso", "Iniciá una visita para comenzar a registrar tus controles.")}</section>`;
+    const rows = historyView(data,{includeArchived:!!filters.includeArchived}).audits.filter((a) => a.status === "draft");
+    return `${heading("TRABAJO GUARDADO", "Auditorías en curso", "Continuá donde lo dejaste. Tus borradores se guardan automáticamente.")}<label class="checkbox archive-scope"><input type="checkbox" id="drafts-archived" ${filters.includeArchived?"checked":""}> Incluir sucursales archivadas (historial real)</label><section class="card">${rows.length ? `<div class="draft-grid">${rows.map((a) => `<article class="draft-card"><div>${badge("draft")}<span class="muted">${fmt(a.date)}</span></div><h2>${esc(a.branch.name)}</h2><p>${esc(a.auditor)} · ${esc(a.startTime)}</p><div class="progress"><span style="width:${progress(a)}%"></span></div><p>${progress(a)}% completado · ${a.items.length} controles</p>${!cloud||cloud.canEditAudit(a.id)?button("resume", "Continuar auditoría", "primary", `data-id="${a.id}"`):button("detail","Ver detalle","secondary",`data-id="${a.id}"`)} ${!cloud||cloud.profile.role==='admin'?button("delete-draft", icon("trash-2"), "icon-button", `data-id="${a.id}" aria-label="Eliminar borrador"`):""}</article>`).join("")}</div>` : empty("No hay auditorías en curso", "Iniciá una visita para comenzar a registrar tus controles.")}</section>`;
   }
   function editor() {
     const a = audit();
@@ -528,8 +530,9 @@ async function boot() {
       .join("")}</tbody></table></div>`;
   }
   function historyPage() {
+    for(const [field,collection] of [['branch','branches'],['sector','sectors'],['control','controls']])if(filters[field]&&!historyOptions(data,collection,{includeArchived:!!filters.includeArchived,sector:filters.sector}).some(x=>x.id===filters[field]))filters[field]='';
     const rows = filtered(data, filters);
-    return `${heading(page === "reports" ? "INFORMES Y EXPORTACIONES" : "REGISTRO AUTOMÁTICO", page === "reports" ? "Informes" : "Cronograma e historial", "Consultá tus visitas, encontrá antecedentes y exportá los resultados.", `${button("export", `${icon("download")} Exportar Excel`, "primary")} ${button("share", "Compartir", "secondary")} ${button("report-options", "Generar informe", "secondary")}`)}<section class="card filters"><div class="filter-heading">${icon("search")}<h2>Filtrar auditorías</h2>${button("clear-filters", "Limpiar filtros", "text-button")}</div><form id="filters"><div class="filter-grid"><label>Sucursal<select name="branch"><option value="">Todas las sucursales</option>${data.branches.map((b) => option(b.id, b.name, filters.branch)).join("")}</select></label><label>Sector<select name="sector"><option value="">Todos los sectores</option>${sectorOptions(filters.sector)}</select></label><label>Punto de control<select name="control"><option value="">Todos los controles</option>${controlOptions(filters.control)}</select></label><label>Estado de la auditoría<select name="status"><option value="">Todos los estados</option>${option("completed", "Finalizada", filters.status)}${option("draft", "En curso", filters.status)}</select></label><label>Estado del control<select name="controlStatus"><option value="">Todos</option>${Object.entries(
+    return `${heading(page === "reports" ? "INFORMES Y EXPORTACIONES" : "REGISTRO AUTOMÁTICO", page === "reports" ? "Informes" : "Cronograma e historial", "Consultá tus visitas, encontrá antecedentes y exportá los resultados.", `${button("export", `${icon("download")} Exportar Excel`, "primary")} ${button("share", "Compartir", "secondary")} ${button("report-options", "Generar informe", "secondary")}`)}<section class="card filters"><div class="filter-heading">${icon("search")}<h2>Filtrar auditorías</h2>${button("clear-filters", "Limpiar filtros", "text-button")}</div><form id="filters"><label class="checkbox archive-scope"><input type="checkbox" name="includeArchived" ${filters.includeArchived?"checked":""}> Incluir sucursales archivadas (historial real)</label><div class="filter-grid"><label>Sucursal<select name="branch"><option value="">Todas las sucursales</option>${historyOptions(data,"branches",{includeArchived:!!filters.includeArchived}).map((b) => option(b.id, b.name, filters.branch)).join("")}</select></label><label>Sector<select name="sector"><option value="">Todos los sectores</option>${sectorOptions(filters.sector)}</select></label><label>Punto de control<select name="control"><option value="">Todos los controles</option>${controlOptions(filters.control)}</select></label><label>Estado de la auditoría<select name="status"><option value="">Todos los estados</option>${option("completed", "Finalizada", filters.status)}${option("draft", "En curso", filters.status)}</select></label><label>Estado del control<select name="controlStatus"><option value="">Todos</option>${Object.entries(
       STATES,
     )
       .map(([key, name]) => option(key, name, filters.controlStatus))
@@ -541,30 +544,10 @@ async function boot() {
       .map(([key, name]) => option(key, name, filters.followup))
       .join(
         "",
-      )}</select></label><label>Estado de resolución<select name="resolution"><option value="">Todos</option>${option("pending", "Pendiente de resolución", filters.resolution)}${option("solved", "Solucionado", filters.resolution)}</select></label><label>Desde<input type="date" name="from" value="${esc(filters.from)}"></label><label>Hasta<input type="date" name="to" value="${esc(filters.to)}"></label><label>Auditor<input name="auditor" placeholder="Nombre del auditor" value="${esc(filters.auditor)}"></label><label>Buscar en observaciones<input name="search" placeholder="Palabra o frase…" value="${esc(filters.search)}"></label></div>${reportSettings()}<div class="filter-bottom"><label class="checkbox"><input type="checkbox" name="pending" ${filters.pending ? "checked" : ""}> Observaciones pendientes</label><label class="checkbox"><input type="checkbox" name="recurrence" ${filters.recurrence ? "checked" : ""}> Incidencias reincidentes</label><button type="submit" class="secondary">Aplicar filtros</button></div></form></section><section class="card results"><div class="section-head"><div><h2>${rows.length} auditoría${rows.length === 1 ? "" : "s"}</h2><p>${Object.values(filters).some(Boolean) ? "Resultados de los filtros aplicados" : "Historial completo de este dispositivo"}</p></div><span class="muted">${rows.reduce((n, a) => n + a.items.length, 0)} controles coincidentes</span></div>${rows.length ? auditTable(rows) : empty("No hay resultados", "Probá con otros filtros o completá tu primera auditoría.")}</section>${page === "reports" ? '<p class="muted">Los informes usan los filtros de esta pantalla y solo incluyen controles con intervención. Excel reúne todos los datos y las imágenes en una única hoja Controles. El PDF se genera directamente en este dispositivo, sin URL ni encabezados del navegador.</p>' : ""}`;
+      )}</select></label><label>Estado de resolución<select name="resolution"><option value="">Todos</option>${option("pending", "Pendiente de resolución", filters.resolution)}${option("solved", "Solucionado", filters.resolution)}</select></label><label>Desde<input type="date" name="from" value="${esc(filters.from)}"></label><label>Hasta<input type="date" name="to" value="${esc(filters.to)}"></label><label>Auditor<input name="auditor" autocomplete="off" placeholder="Nombre del auditor" value="${esc(filters.auditor)}"></label><label>Buscar en observaciones<input name="search" placeholder="Palabra o frase…" value="${esc(filters.search)}"></label></div>${reportSettings()}<div class="filter-bottom"><label class="checkbox"><input type="checkbox" name="pending" ${filters.pending ? "checked" : ""}> Observaciones pendientes</label><label class="checkbox"><input type="checkbox" name="recurrence" ${filters.recurrence ? "checked" : ""}> Incidencias reincidentes</label><button type="submit" class="secondary">Aplicar filtros</button></div></form></section><section class="card results"><div class="section-head"><div><h2>${rows.length} auditoría${rows.length === 1 ? "" : "s"}</h2><p>${Object.values(filters).some(Boolean) ? "Resultados de los filtros aplicados" : "Historial completo de este dispositivo"}</p></div><span class="muted">${rows.reduce((n, a) => n + a.items.length, 0)} controles coincidentes</span></div>${rows.length ? auditTable(rows) : empty("No hay resultados", "Probá con otros filtros o completá tu primera auditoría.")}</section>${page === "reports" ? '<p class="muted">Los informes usan los filtros de esta pantalla y solo incluyen controles con intervención. Excel reúne todos los datos y las imágenes en una única hoja Controles. El PDF se genera directamente en este dispositivo, sin URL ni encabezados del navegador.</p>' : ""}`;
   }
-  function sectorOptions(selected) {
-    const map = new Map(data.sectors.map((s) => [s.id, s.name]));
-    data.audits.forEach((a) =>
-      a.items.forEach((i) =>
-        map.set(i.sectorId, map.get(i.sectorId) || i.sectorName),
-      ),
-    );
-    return [...map].map(([id, name]) => option(id, name, selected)).join("");
-  }
-  function controlOptions(selected) {
-    const map = new Map(
-      data.controls
-        .filter((c) => !filters.sector || c.sectorId === filters.sector)
-        .map((c) => [c.id, c.name]),
-    );
-    data.audits.forEach((a) =>
-      a.items
-        .filter((i) => !filters.sector || i.sectorId === filters.sector)
-        .forEach((i) => map.set(i.id, map.get(i.id) || i.name)),
-    );
-    return [...map].map(([id, name]) => option(id, name, selected)).join("");
-  }
+  function sectorOptions(selected){return historyOptions(data,'sectors',{includeArchived:!!filters.includeArchived}).map(x=>option(x.id,x.name,selected)).join('');}
+  function controlOptions(selected){return historyOptions(data,'controls',{includeArchived:!!filters.includeArchived,sector:filters.sector}).map(x=>option(x.id,x.name,selected)).join('');}
   function settings() {
     return `${heading("ADMINISTRACIÓN LOCAL", "Configuración", "Prepará tus sucursales y personalizá los controles de futuras visitas.")}<div class="notice compact">${icon("shield-check")}<p>Modo local sin autenticación: quien acceda a este navegador puede administrar los datos. Los roles y permisos de servidor corresponden a la segunda etapa.</p></div><div class="sector-tabs">${[
       ["branches", "Sucursales"],
@@ -718,6 +701,7 @@ async function boot() {
     );
     if (next.from && next.to && next.from > next.to)
       throw Error("La fecha desde debe ser anterior a la fecha hasta.");
+    next.includeArchived=f.has("includeArchived");
     next.pending = f.has("pending");
     next.recurrence = f.has("recurrence");
     filters = next;
@@ -793,7 +777,7 @@ async function boot() {
     if(x.deletedAt)throw Error("El elemento eliminado conserva su referencia histórica y no puede editarse.");
     modal(
       `${id ? "Editar" : "Agregar"} ${configTab === "branches" ? "sucursal" : configTab === "sectors" ? "sector" : "control"}`,
-      `<form id="config-form" data-id="${id || ""}"><div class="form-grid"><label class="full">Nombre *<input name="name" value="${esc(x.name)}" maxlength="200" required></label>${configTab === "branches" ? `<label>Código identificador<input name="code" value="${esc(x.code)}" maxlength="60"></label><label>Dirección<input name="address" value="${esc(x.address)}" maxlength="300"></label>` : isControl ? `<label class="full">Sector *<select name="sectorId" required><option value="">Seleccioná un sector</option>${data.sectors.filter(s=>!s.deletedAt||s.id===x.sectorId).map((s) => option(s.id, s.name, x.sectorId)).join("")}</select></label><label class="full">Descripción<textarea name="description">${esc(x.description)}</textarea></label><fieldset class="full"><legend>Aplicar a sucursales específicas</legend><p class="muted">Sin selección: todas las sucursales.</p>${data.branches.filter(b=>!b.deletedAt||x.branchIds?.includes(b.id)).map((b) => `<label class="checkbox"><input type="checkbox" name="branchIds" value="${b.id}" ${x.branchIds?.includes(b.id) ? "checked" : ""}>${esc(b.name)}</label>`).join("")}</fieldset>` : ""}</div><div class="form-footer">${button("close-modal", "Cancelar", "secondary")}<button class="primary" type="submit">Guardar</button></div></form>`,
+      `<form id="config-form" data-id="${id || ""}"><div class="form-grid"><label class="full">Nombre *<input name="name" value="${esc(x.name)}" maxlength="200" required></label>${configTab === "branches" ? `<label>Código identificador<input name="code" value="${esc(x.code)}" maxlength="60"></label><label>Dirección<input name="address" value="${esc(x.address)}" maxlength="300"></label>` : isControl ? `<label class="full">Sector *<select name="sectorId" required><option value="">Seleccioná un sector</option>${data.sectors.filter(s=>!s.testData&&(!s.deletedAt||s.id===x.sectorId)).map((s) => option(s.id, s.name, x.sectorId)).join("")}</select></label><label class="full">Descripción<textarea name="description">${esc(x.description)}</textarea></label><fieldset class="full"><legend>Aplicar a sucursales específicas</legend><p class="muted">Sin selección: todas las sucursales.</p>${data.branches.filter(b=>!b.testData&&(!b.deletedAt||x.branchIds?.includes(b.id))).map((b) => `<label class="checkbox"><input type="checkbox" name="branchIds" value="${b.id}" ${x.branchIds?.includes(b.id) ? "checked" : ""}>${esc(b.name)}</label>`).join("")}</fieldset>` : ""}</div><div class="form-footer">${button("close-modal", "Cancelar", "secondary")}<button class="primary" type="submit">Guardar</button></div></form>`,
     );
   }
   async function compress(file) {
@@ -1478,7 +1462,7 @@ async function boot() {
           )
         )
           throw Error("Ya existe una sucursal con ese código.");
-        if (configTab === "controls") x.branchIds = f.getAll("branchIds");
+        if (configTab === "controls") x.branchIds = [...new Set([...f.getAll("branchIds"),...(data.controls.find(c=>c.id===id)?.branchIds||[]).filter(branchId=>data.branches.find(b=>b.id===branchId)?.testData)])];
         if (configTab !== "branches")
           rememberChecklist(data, "Edición manual del checklist");
         if (id)
@@ -1578,6 +1562,7 @@ async function boot() {
   });
   document.addEventListener("change", async (e) => {
     const el = e.target;
+    if(el.id==='drafts-archived'||(el.form?.id==='filters'&&el.name==='includeArchived')){if(el.id==='drafts-archived')filters.includeArchived=el.checked;else readReportFilters();render();return;}
     if(el.id==="catalog-state"){catalogFilters[configTab].state=el.value;renderCatalogList();return;}
     try {
       if (el.dataset.videoUpload) {
@@ -1801,15 +1786,20 @@ async function boot() {
     if(page==='users'&&cloud.profile.role!=='admin'){page='home';render();return;}
     const queue = saveQueue, visible = data;
     await queue;
+    const filterFocus=()=>['history','reports'].includes(page)&&document.activeElement?.form?.id==='filters';
     const editing = () => ['audit','users'].includes(page) || document.getElementById('modal').open ||
-      document.activeElement?.matches('input,textarea,select');
+      (document.activeElement?.matches('input,textarea,select')&&!filterFocus());
     if (pendingMedia || saving || editing() || saveQueue !== queue || data !== visible) return;
     const fresh = await readData();
     if (pendingMedia || saving || editing() || saveQueue !== queue || data !== visible) return;
+    const focused=filterFocus()?document.activeElement:null;
+    const filterBuffer=focused?[...focused.form.elements].filter(e=>e.name).map(e=>({name:e.name,value:e.value,checked:e.checked})):null;
+    const selection=focused&&typeof focused.selectionStart==='number'?[focused.selectionStart,focused.selectionEnd]:null;
     data=fresh;
     const menuOpen = document.getElementById('sidebar')?.classList.contains('open');
     render();
     if (menuOpen) document.getElementById('sidebar')?.classList.add('open');
+    if(filterBuffer){const form=document.getElementById('filters');for(const old of filterBuffer){const field=form?.elements.namedItem(old.name);if(!field)continue;if(field.type==='checkbox')field.checked=old.checked;else if(field.tagName!=='SELECT'||[...field.options].some(o=>o.value===old.value))field.value=old.value;}const field=form?.elements.namedItem(focused.name);field?.focus({preventScroll:true});if(selection&&field?.setSelectionRange)field.setSelectionRange(...selection);}
   }});
   function showUpdate() {
     const banner = document.getElementById("update-banner");

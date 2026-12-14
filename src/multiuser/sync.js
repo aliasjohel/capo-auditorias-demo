@@ -54,7 +54,9 @@ export class SupabaseRemote {
       rows.push(...page);
       if (page.length < 200) break;
     }
-    return Promise.all(rows.map((r) => this.hydrate(r)));
+    const hidden=checked(await this.client.rpc('capo_hidden_test_records'));
+    const keys=new Set(hidden.map(r=>keyOf(r)));
+    return Promise.all(rows.map((r) => this.hydrate(keys.has(keyOf(r))?{...r,test_data:true}:r)));
   }
   async hydrate(r) {
     // Tombstones retain metadata for revisions, but archived evidence is not

@@ -38,7 +38,8 @@ export function recordsOf(data) {
         kind,
         id: payload.id,
         branch_id: kind === "audit" ? payload.branchId : null,
-        payload: structuredClone(payload),
+        payload: structuredClone(Object.fromEntries(Object.entries(payload).filter(([key])=>key!=='testData'))),
+        ...(payload.testData?{test_data:true}:{}),
       });
   const { branches, sectors, controls, audits, token, savedAt, ...config } =
     data;
@@ -55,7 +56,11 @@ export function dataOf(records) {
   for (const r of records) {
     if (r.deleted) continue;
     if (r.kind === "config") data = { ...data, ...structuredClone(r.payload) };
-    else data[COLLECTIONS[r.kind]].push(structuredClone(r.payload));
+    else {
+      const payload=structuredClone(r.payload);
+      delete payload.testData;
+      data[COLLECTIONS[r.kind]].push({...payload,...(r.test_data?{testData:true}:{})});
+    }
   }
   return data;
 }

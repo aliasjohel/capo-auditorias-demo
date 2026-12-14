@@ -1,5 +1,5 @@
 const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().trim();
-export const catalogAvailable=item=>!!item?.active&&!item.deletedAt;
+export const catalogAvailable=item=>!!item?.active&&!item.deletedAt&&!item.testData;
 export function filterCatalog(items,query='',state='active',describe=()=> ''){
  const terms=normalize(query).split(/\s+/).filter(Boolean);
  return items.filter(item=>{
