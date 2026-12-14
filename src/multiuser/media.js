@@ -80,6 +80,7 @@ export function withoutMedia(record) {
     item.videos = [];
   }
   delete copy.payload.managerSignature;
+  delete copy.payload.sectorSignatures;
   copy.payload.status = "draft";
   copy.payload.mediaPending = true;
   return copy;

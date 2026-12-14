@@ -85,6 +85,9 @@ import {
   videoEvidenceHTML,
 } from "./reports.js";
 import { signaturePad } from "./signature.js";
+import {authenticatedAuditFields} from "./auditor-identity.js";
+import {setSectorSignature, invalidateChangedSectorSignatures} from "./sector-signatures.js";
+import {sectorSignatureHTML} from "./reports.js";
 import {
   pendingWithEvidence,
   validAntecedents,
@@ -188,7 +191,7 @@ async function boot() {
   };
   let filters = {},
     historySource = null;
-  let checklistImport, pad, lastReport, detailAuditId;
+  let checklistImport, pad, lastReport, detailAuditId, signatureTarget, newAuditIdentity;
   let checklistSearch = "",
     onlyPending = false,
     focusedControlId = null;
@@ -275,6 +278,14 @@ async function boot() {
   }
   function touch(keepSignature = false) {
     const a = audit();
+    if(!keepSignature && invalidateChangedSectorSignatures(a)){
+      toast("Se quitó la firma del sector modificado. Las firmas de los otros sectores se conservan.");
+      if(!a.sectorSignatures.some(s=>s.sectorId===activeSector)){
+        const preview=$('#sector-signature-preview');if(preview)preview.innerHTML='<p class="muted">El sector cambió. Solicitá nuevamente su firma.</p>';
+        const button=$('[data-action=sign-sector]');if(button)button.textContent='Firmar este sector';
+        $('[data-action=remove-sector-signature]')?.remove();
+      }
+    }
     if (a.managerSignature && !keepSignature) {
       delete a.managerSignature;
       toast(
@@ -410,12 +421,13 @@ async function boot() {
       )}</div><div class="dashboard-grid"><section class="card"><div class="section-head"><div><h2>Últimas auditorías</h2><p>El registro de tus visitas más recientes</p></div>${button("nav", "Ver historial", "text-button", 'data-page="history"')}</div>${recent.length ? auditTable(recent) : empty("Tu próxima visita empieza acá", "Al finalizar una auditoría, aparecerá automáticamente en este panel.")}</section><section class="card quick"><div class="section-head"><h2>Tu espacio de trabajo</h2></div><div class="quick-body">${button("nav", `${icon("clipboard-list")}<span>Auditorías en curso<small>${draft.length} borrador${draft.length === 1 ? "" : "es"} guardado${draft.length === 1 ? "" : "s"}</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="drafts"')}${button("nav", `${icon("building-2")}<span>Administrar sucursales<small>${data.branches.filter((b) => b.active).length} sucursales activas</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="settings"')}<div class="local-note">${icon("database-backup")}<strong>Tus datos viajan con vos</strong><p>Trabajá sin conexión después de la primera carga. Hacé respaldos periódicos: los datos se guardan solo en este dispositivo.</p>${button("nav", "Crear copia de seguridad", "text-button", 'data-page="backup"')}</div></div></section></div>${!data.controls.length ? `<div class="notice">${icon("circle-alert")}<div><strong>Checklist pendiente de configuración</strong><p>No hay controles configurados. Agregalos manualmente o importá el checklist ficticio de demostración desde Configuración.</p></div>${button("nav", "Configurar", "secondary", 'data-page="settings"')}</div>` : ""}`;
   }
   function newForm() {
+    newAuditIdentity=cloud ? {user_id:cloud.profile.user_id,display_name:cloud.profile.display_name,active:cloud.profile.active} : null;
     return `${heading("REGISTRO DE VISITA", "Iniciar control", "Completá los datos de la visita para comenzar el checklist.")}<div class="form-layout"><form id="new-audit" class="card padded"><h2>Datos de la auditoría</h2><p class="muted">Los campos con * son obligatorios.</p><div class="form-grid"><label class="full">Sucursal *<select name="branchId" required><option value="">Seleccioná una sucursal</option>${data.branches
       .filter((b) => b.active)
       .map((b) => option(b.id, `${b.code ? b.code + " · " : ""}${b.name}`))
       .join(
         "",
-      )}</select></label><label>Fecha *<input type="date" name="date" value="${localDate()}" required></label><label>Hora de inicio *<input type="time" name="startTime" value="${new Date().toTimeString().slice(0, 5)}" required></label><label class="full">Nombre del auditor *<input name="auditor" maxlength="160" placeholder="Nombre y apellido" required></label><label class="full">Responsable de la sucursal<input name="responsible" maxlength="160" placeholder="Opcional"></label><label class="full">Observaciones generales<textarea name="general" rows="3" placeholder="Información adicional de la visita"></textarea></label></div><div class="form-footer">${button("nav", "Cancelar", "secondary", 'data-page="home"')}<button class="primary" type="submit">${icon("clipboard-plus")} Comenzar auditoría</button></div></form><aside class="card padded help-card">${icon("shield-check")}<h2>Una sola carga, todo conectado</h2><p>Tu progreso se guarda al completar cada campo. Podés cerrar la aplicación y continuar más tarde.</p><hr><p>El checklist se copia al iniciar la visita: los cambios futuros no alterarán esta auditoría.</p>${button("nav", "Administrar sucursales y controles", "text-button", 'data-page="settings"')}</aside></div>`;
+      )}</select></label><label>Fecha *<input type="date" name="date" value="${localDate()}" required></label><label>Hora de inicio *<input type="time" name="startTime" value="${new Date().toTimeString().slice(0, 5)}" required></label><label class="full">Nombre del auditor *<input name="auditor" maxlength="${cloud?200:160}" placeholder="Nombre y apellido" value="${esc(newAuditIdentity?.display_name || '')}" ${cloud?'readonly aria-readonly="true"':''} required></label><label class="full">Responsable de la sucursal<input name="responsible" maxlength="160" placeholder="Opcional"></label><label class="full">Observaciones generales<textarea name="general" rows="3" placeholder="Información adicional de la visita"></textarea></label></div><div class="form-footer">${button("nav", "Cancelar", "secondary", 'data-page="home"')}<button class="primary" type="submit">${icon("clipboard-plus")} Comenzar auditoría</button></div></form><aside class="card padded help-card">${icon("shield-check")}<h2>Una sola carga, todo conectado</h2><p>Tu progreso se guarda al completar cada campo. Podés cerrar la aplicación y continuar más tarde.</p><hr><p>El checklist se copia al iniciar la visita: los cambios futuros no alterarán esta auditoría.</p>${button("nav", "Administrar sucursales y controles", "text-button", 'data-page="settings"')}</aside></div>`;
   }
   function drafts() {
     const rows = data.audits.filter((a) => a.status === "draft");
@@ -452,7 +464,7 @@ async function boot() {
       })
       .join(
         "",
-      )}${button("extra", `${icon("plus")} Extraordinario`, "text-button")}</div><div class="controls">${selected.map(controlCard).join("") || empty("Esta visita todavía no tiene controles", "Agregá un control extraordinario para esta auditoría.")}</div><section class="card padded general"><label>Observaciones generales de la visita<textarea rows="3" data-audit-field="general">${esc(a.general)}</textarea></label>${button("dictate", "" + icon("mic") + " Dictar observación", "secondary", 'data-target="general"')}</section>${managerEditor(a)}`;
+      )}${button("extra", `${icon("plus")} Extraordinario`, "text-button")}</div><div class="controls">${selected.map(controlCard).join("") || empty("Esta visita todavía no tiene controles", "Agregá un control extraordinario para esta auditoría.")}</div><section class="card padded general"><label>Observaciones generales de la visita<textarea rows="3" data-audit-field="general">${esc(a.general)}</textarea></label>${button("dictate", "" + icon("mic") + " Dictar observación", "secondary", 'data-target="general"')}</section>${sectorSignatureEditor(a)}${managerEditor(a)}`;
   }
   function controlCard(i) {
     const a = audit(),
@@ -602,15 +614,25 @@ async function boot() {
   function closeModal() {
     stopRecognition();
     pad = null;
+    signatureTarget=null;
     $("#modal").close();
   }
-  function managerEditor(a) {
-    return `<section class="card padded general"><h2>Encargado de la sucursal</h2><label>Observaciones y sugerencias del encargado<textarea rows="4" data-audit-field="managerFeedback" placeholder="Registrá los comentarios del encargado, sin reinterpretarlos.">${esc(a.managerFeedback)}</textarea></label>${button("dictate", `${icon("mic")} Dictar comentarios`, "secondary", 'data-target="managerFeedback"')}<div id="manager-signature-preview">${a.managerSignature ? signatureHTML(a) : '<p class="muted">Sin firma registrada. El informe también permite firmar en papel.</p>'}</div><div class="control-tools">${button("sign-manager", a.managerSignature ? "Volver a firmar" : "Firma del encargado", "secondary")}${button("remove-signature", "Quitar firma", "text-button")}</div><p class="muted">La firma es opcional. Si se modifica la auditoría después de firmar, se solicita una nueva firma.</p></section>`;
+  function sectorSignatureEditor(a) {
+    const sector=a.items.find(i=>i.sectorId===activeSector);
+    if(!sector)return '';
+    const sig=a.sectorSignatures?.find(s=>s.sectorId===activeSector);
+    return `<section class="card padded sector-signature-editor"><h2>Firma del auditor · ${esc(sector.sectorName)}</h2><p>Esta firma corresponde solamente a este sector de esta auditoría. Las firmas de los otros sectores se conservan.</p><div id="sector-signature-preview">${sig ? sectorSignatureHTML(sig) : '<p class="muted">Este sector todavía no tiene firma del auditor.</p>'}</div><div class="control-tools">${button('sign-sector',sig?'Volver a firmar este sector':'Firmar este sector','secondary',`data-id="${activeSector}"`)}${sig?button('remove-sector-signature','Quitar firma de este sector','text-button',`data-id="${activeSector}"`):''}</div></section>`;
   }
-  function openSignature() {
+  function managerEditor(a) {
+    return `<section class="card padded general"><h2>Encargado de la sucursal</h2><label>Observaciones y sugerencias del encargado<textarea rows="4" data-audit-field="managerFeedback" placeholder="Registrá los comentarios del encargado, sin reinterpretarlos.">${esc(a.managerFeedback)}</textarea></label>${button("dictate", `${icon("mic")} Dictar comentarios`, "secondary", 'data-target="managerFeedback"')}<div id="manager-signature-preview">${a.managerSignature ? signatureHTML(a) : '<p class="muted">Sin firma registrada. El informe también permite firmar en papel.</p>'}</div><div class="control-tools">${button("sign-manager", a.managerSignature ? "Volver a firmar" : "Firma del encargado", "secondary")}${button("remove-signature", "Quitar firma", "text-button")}</div><p class="muted">Esta es la firma del encargado de la visita completa; las del auditor se registran por sector. Es opcional y se solicita de nuevo si cambia la auditoría.</p></section>`;
+  }
+  function openSignature(sectorId=null) {
+    const a=audit(),sector=sectorId?a.items.find(i=>i.sectorId===sectorId):null;
+    if(sectorId&&!sector)throw Error('Sector no disponible en esta auditoría.');
+    signatureTarget={auditId:a.id,sectorId};
     modal(
-      "Firma del encargado",
-      `<label>Nombre y apellido del encargado *<input id="signature-name" maxlength="160" value="${esc(audit().managerSignature?.name || audit().responsible)}" autocomplete="name"></label><p>Dibujá con el dedo, un lápiz táctil o el mouse. Revisá el trazo antes de confirmar. Firma electrónica manuscrita, opcional; no es una firma digital certificada.</p><canvas id="signature-pad" width="1000" height="320" aria-label="Área para dibujar la firma"></canvas><div class="form-footer">${button("clear-signature", "Limpiar trazo", "secondary")}${button("close-modal", "Cancelar", "secondary")}${button("confirm-signature", "Confirmar firma", "primary")}</div>`,
+      sector?`Firma del auditor · ${esc(sector.sectorName)}`:"Firma del encargado",
+      `<label>Nombre y apellido ${sector?"del auditor":"del encargado"} *<input id="signature-name" maxlength="160" value="${esc(sector ? (a.sectorSignatures?.find(s=>s.sectorId===sectorId)?.name || a.auditor) : (a.managerSignature?.name || a.responsible))}" autocomplete="name"></label><p>Dibujá con el dedo, un lápiz táctil o el mouse. Revisá el trazo antes de confirmar. Firma electrónica manuscrita, opcional; no es una firma digital certificada.</p><canvas id="signature-pad" width="1000" height="320" aria-label="Área para dibujar la firma"></canvas><div class="form-footer">${button("clear-signature", "Limpiar trazo", "secondary")}${button("close-modal", "Cancelar", "secondary")}${button("confirm-signature", "Confirmar firma", "primary")}</div>`,
     );
     pad = signaturePad($("#signature-pad"));
   }
@@ -640,7 +662,7 @@ async function boot() {
         .join("")}</select></label>
       </div><label class="checkbox"><input type="checkbox" name="includeDrafts" ${reportPrefs.includeDrafts ? "checked" : ""}> Incluir auditorías en curso como informes provisionales</label>
       <label class="checkbox"><input type="checkbox" name="includeVisitNotes" ${reportPrefs.includeVisitNotes ? "checked" : ""}> Incluir observaciones generales y del encargado en el extracto por sector</label>
-      <p class="muted">Para un informe por sector, elegí el Sector en los filtros. Todos los formatos respetan estos filtros. Solo se muestran controles observados o con información adicional. La firma corresponde a la visita completa.</p></fieldset>`;
+      <p class="muted">Para un informe por sector, elegí el Sector en los filtros. Todos los formatos respetan estos filtros. Solo se muestran controles observados o con información adicional. La firma del encargado corresponde a la visita completa. Las firmas del auditor se identifican por sector.</p></fieldset>`;
   }
   function readReportFilters() {
     const form = $("#filters");
@@ -698,21 +720,9 @@ async function boot() {
     detailAuditId = a.id;
     const reports = selectedReports(a.id, true);
     lastReport = reports;
-    const items = reports[0]?.items || [];
     modal(
       `Auditoría · ${esc(a.branch.name)}`,
-      `${reportHTML(reports)}
-      ${
-        a.status === "completed" && items.some((i) => i.status === "observed")
-          ? `<section class="resolution-actions"><h3>Resolución</h3>${items
-              .filter((i) => i.status === "observed")
-              .map(
-                (i) =>
-                  `<p>${esc(i.name)} ${button("resolution", i.resolution === "solved" ? "Marcar pendiente" : "Marcar solucionada", "secondary", `data-audit="${a.id}" data-id="${i.id}"`)}</p>`,
-              )
-              .join("")}</section>`
-          : ""
-      }
+      `${reportHTML(reports,{resolution:(visit,item)=>visit.status==='completed'&&item.status==='observed'?`<div class="resolution-actions">${button('resolution',item.resolution==='solved'?'Marcar pendiente':'Marcar solucionada','secondary',`data-audit="${visit.id}" data-id="${item.id}"`)}</div>`:''})}
       <div class="form-footer">${button("report-export", "Exportar Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("pdf-download", "Descargar PDF", "primary")}${button("print", "Imprimir PDF", "secondary")}${selectedVideos(lastReport || []).length ? button("report-videos", "Descargar videos del informe", "secondary") : ""}${button("pdf-share", "Compartir PDF y videos", "secondary")}</div>`,
       true,
     );
@@ -946,12 +956,16 @@ async function boot() {
           ],
         );
       else if (action === "sign-manager") openSignature();
+      else if(action === "sign-sector")openSignature(id);
+      else if(action === "remove-sector-signature"){audit().sectorSignatures=(audit().sectorSignatures||[]).filter(s=>s.sectorId!==id);touch(true);await saveQueue;render();}
       else if (action === "clear-signature") pad?.clear();
       else if (action === "confirm-signature") {
         const name = $("#signature-name").value.trim();
-        if (!name) throw Error("Ingresá el nombre del encargado que firma.");
-        const image = pad.capture();
-        audit().managerSignature = { data: image, name, signedAt: now() };
+        if (!name) throw Error("Ingresá el nombre de la persona que firma.");
+        if(!signatureTarget || signatureTarget.auditId!==audit()?.id)throw Error('La auditoría cambió. Volvé a abrir la firma.');
+        const image = pad.capture(),signature={data:image,name,signedAt:now()};
+        if(signatureTarget.sectorId)setSectorSignature(audit(),signatureTarget.sectorId,signature);
+        else audit().managerSignature = signature;
         touch(true);
         await saveQueue;
         closeModal();
@@ -1370,7 +1384,7 @@ async function boot() {
           `Checklist importado: ${result.summary.added} nuevos, ${result.summary.updated} actualizados, ${result.summary.skipped} omitidos.`,
         );
       } else if (form.id === "new-audit") {
-        const fields = Object.fromEntries(f);
+        const fields = cloud ? authenticatedAuditFields(Object.fromEntries(f),newAuditIdentity) : Object.fromEntries(f);
         fields.auditor = fields.auditor.trim();
         if (!fields.auditor) throw Error("Ingresá el nombre del auditor.");
         const a = createAudit(data, fields);
@@ -1527,6 +1541,7 @@ async function boot() {
           i.videos ??= [];
           i.videos.push(video);
           if (a.managerSignature) delete a.managerSignature;
+          invalidateChangedSectorSignatures(a);
           a.updatedAt = now();
           a.revision++;
           await save();
@@ -1602,6 +1617,7 @@ async function boot() {
               "La firma se quitó porque se agregó una evidencia. Volvé a solicitarla.",
             );
           }
+          invalidateChangedSectorSignatures(a);
           a.updatedAt = now();
           a.revision++;
           await save();

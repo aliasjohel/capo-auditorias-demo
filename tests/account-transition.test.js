@@ -35,3 +35,13 @@ test('cierre de cuenta bloqueada inspecciona solo contadores y conserva su base 
  const next=new AccountStore(PROJECT_REF,'second',{role:'direction',active:true});assert.equal((await next.read()).branches.length,0);
  assert.deepEqual(await store.transitionStatus(),{pending:1,conflicts:0});next.lock();
 });
+test('volver a una auditoría tras sincronizar otra ignora el orden de claves JSONB, pero conserva los cambios reales',async()=>{
+ globalThis.indexedDB=new IDBFactory();
+ const profile={user_id:'admin',role:'admin',active:true,branches:[]},store=new AccountStore('pvbrrjaceohzievqhqjp','admin',profile);
+ const a={kind:'audit',id:'a',branch_id:'branch',revision:1,created_by:'admin',payload:{id:'a',branchId:'branch',status:'draft',sectorSignatures:[{sectorId:'caja',name:'Caja'},{sectorId:'salon',name:'Salón'}],items:[]}},b=structuredClone(a);b.id='b';b.payload.id='b';
+ await store.reconcile([a,b]);const view=await store.read();
+ const reorder=v=>Array.isArray(v)?v.map(reorder):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).reverse().map(([k,x])=>[k,reorder(x)])):v;
+ store.hold='audit:b';await store.reconcile([reorder(a),b]);store.hold='audit:a';
+ view.audits.find(x=>x.id==='a').status='completed';await store.write(view,view.token);
+ const saved=await store.get();assert.equal(saved.pending.length,1);assert.equal(saved.pending[0].payload.status,'completed');assert.equal(saved.pending[0].payload.sectorSignatures.length,2);store.lock();
+});

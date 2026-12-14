@@ -58,7 +58,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
   }
   function renderList() {
     root.querySelector("#users-list").innerHTML =
-      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${users.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${u.id === currentUser ? "<span>Tu cuenta: cambiá la contraseña desde Mi cuenta.</span>" : `<button class="secondary" data-user-edit="${u.id}">Editar permisos</button><button class="secondary" data-user-reset="${u.id}" ${!u.active ? 'disabled title="Cuenta desactivada: activala desde Editar permisos antes de restablecer la contraseña"' : ""}>Restablecer contraseña</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${users.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${u.id === currentUser ? "<span>Tu cuenta: cambiá la contraseña desde Mi cuenta.</span>" : `<button class="secondary" data-user-edit="${u.id}">Editar usuario</button><button class="secondary" data-user-reset="${u.id}" ${!u.active ? 'disabled title="Cuenta desactivada: activala desde Editar usuario antes de restablecer la contraseña"' : ""}>Restablecer contraseña</button><button class="secondary" data-user-toggle="${u.id}">${u.active?"Desactivar usuario":"Reactivar usuario"}</button>`}</td></tr>`).join("")}</tbody></table></div>`;
     root
       .querySelectorAll("[data-user-edit]")
       .forEach(
@@ -66,35 +66,41 @@ export async function mountUsers(root, { request, currentUser, branches }) {
           (b.onclick = () =>
             edit(users.find((u) => u.id === b.dataset.userEdit))),
       );
+    bindStatusButtons();
     root.querySelectorAll("[data-user-reset]").forEach(
       (b) =>
         (b.onclick = async () => {
           const u = users.find((u) => u.id === b.dataset.userReset);
-          if (
-            !confirm(
-              `¿Restablecer la contraseña de ${u.display_name}? La anterior dejará de funcionar y se revocarán sus sesiones. La nueva temporal vence en 24 horas y deberá cambiarla al ingresar. Se conservarán sus permisos, sucursales y auditorías.`,
-            )
-          )
-            return;
           b.disabled = true;
           try {
             const result = await request({
               action: "reset-password",
               target: u.id,
             });
-            await refresh();
-            message.textContent = "Contraseña restablecida. La anterior y las sesiones previas quedaron invalidadas. Entregá la nueva temporal por un canal privado; vence en 24 horas.";
             secret(
               result.temporary_password,
               u.email,
               result.temporary_expires_at,
             );
+            await refresh();
+            message.textContent = "Contraseña restablecida. La anterior y las sesiones previas quedaron invalidadas. Entregá la nueva temporal por un canal privado; vence en 24 horas. Podés restablecerla otra vez aunque todavía esté vigente.";
           } catch (e) {
             message.textContent = e.message;
             b.disabled = false;
           }
         }),
     );
+  }
+  function bindStatusButtons() {
+    root.querySelectorAll('[data-user-toggle]').forEach(b=>b.onclick=async()=>{
+      const u=users.find(u=>u.id===b.dataset.userToggle);
+      if(u.active&&!confirm(`¿Desactivar a ${u.display_name}? Se cerrarán sus sesiones. Sus permisos y auditorías se conservan.`))return;
+      b.disabled=true;
+      try{
+        await request({action:'set-active',target:u.id,active:!u.active});
+        await refresh();message.textContent=u.active?'Usuario desactivado. Se revocaron sus sesiones y se conservaron sus datos.':'Usuario reactivado. Sus permisos se conservaron; puede ingresar con su contraseña vigente o podés restablecerla.';
+      }catch(e){message.textContent=e.message;b.disabled=false;}
+    });
   }
   function edit(user) {
     editor.hidden = false;

@@ -1,0 +1,76 @@
+{
+  "version": "2.0.0-rc.7",
+  "unit_sql_passed": 96,
+  "multiuser_browser_passed": 21,
+  "legacy_browser_passed": 34,
+  "edge_version": 10,
+  "new_migrations": [
+    "capo_member_activation"
+  ],
+  "smtp_pending": true,
+  "physical_android_pending": true,
+  "rc7-live-results": {
+    "passed": 4,
+    "cases": [
+      "three audits from two independent Auditors synchronize concurrently with six separate sector signatures",
+      "server rejects a different Auditor modifying another account audit",
+      "two consecutive resets before expiry replace the old temporary password and session while preserving records and grants",
+      "deactivate and reactivate preserve data and grants without reviving an old session"
+    ],
+    "failed": false,
+    "synthetic_account_inactive": true,
+    "existing_passwords_changed": false,
+    "records_deleted": false
+  },
+  "rc7-public-results": {
+    "version": "2.0.0-rc.7",
+    "passed": 8,
+    "cases": [
+      "published Administrator new-audit form also uses the authenticated read-only name",
+      "published PC and mobile show Editar usuario Restablecer contraseña and Desactivar usuario",
+      "independent Auditor changes the copied temporary password before accessing data",
+      "published offline new audit captures the authenticated name and synchronizes the matching server creator ID",
+      "published Auditor signs Caja and Salón independently plus another audit; detail resolution Excel and PDF retain the signatures",
+      "two immediate published resets copy different secrets and reject both the old personal password and the previous unexpired temporary",
+      "published mobile deactivate reactivate and new login preserve the account grants audits and original signature bytes",
+      "published profile rename changes only future form identity and preserves historical audit names"
+    ],
+    "failed": false,
+    "synthetic_account_inactive": true,
+    "existing_credentials_changed": false,
+    "physical_android": false,
+    "desktop_screenshot": "_work/rc7-usuarios-PC.png",
+    "mobile_screenshot": "_work/rc7-usuarios-movil.png"
+  },
+  "rc7-cleanup-results": {
+    "synthetic_accounts_inactive": true,
+    "synthetic_account_count": 7,
+    "original_install_steps_preserved": true,
+    "step01_applied_at": "2026-12-12 19:32:15.981555+00",
+    "records_deleted": false,
+    "aren_modified": false
+  },
+  "password-policy-config": {
+    "minimum": 6,
+    "composition_required": false,
+    "signup_disabled": true,
+    "rate_limits_unchanged": true,
+    "rate_limit_verify": 30,
+    "backup_encrypted": true
+  },
+  "public-candidate-integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "candidate-published": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "02b21ea304bad7001001c3ce116e51505f36933c",
+    "definitive": false
+  },
+  "credential_scan": {
+    "files_scanned": 184,
+    "matches": 0
+  }
+}

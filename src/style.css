@@ -2300,7 +2300,10 @@ td .text-button,
 #user-editor[hidden] { display: none; }
 #user-editor fieldset { margin: 12px 0; padding: 12px; border: 1px solid #d7dce2; border-radius: 8px; }
 #users-list td { vertical-align: top; }
-#users-list .user-actions { min-width: 175px; }
+#users-list table { table-layout:fixed; width:100%; }
+#users-list th, #users-list td { white-space:normal; overflow-wrap:anywhere; }
+#users-list th:last-child { width:175px; }
+#users-list .user-actions { min-width:0; }
 #users-list .user-actions button { display:block; margin:6px 0; width:100%; white-space:normal; }
 #users-list .temporary-expiry { display:block; margin-top:6px; }
 @media (max-width:1100px) {
@@ -2315,6 +2318,7 @@ td .text-button,
 #capo-account-password label { display: grid; gap: 6px; margin: 12px 0; }
 .top-avatar[data-action] { display: grid; flex-shrink: 0; }
 @media (max-width:560px) {
+  .cloud-panel { position:static; max-width:none; width:calc(100% - 24px); margin:12px; max-height:none; }
   .topbar:has(.top-avatar[data-action]) .top-tools { gap:8px; }
   .topbar:has(.top-avatar[data-action]) .connection { max-width:150px; white-space:normal; text-align:center; }
   .topbar:has(.top-avatar[data-action]) .breadcrumb { min-width:0; }

@@ -1,0 +1,47 @@
+{
+  "baseline": "18cfe609c9060b95b31bbbd9a8890b1b14ef525e",
+  "results": [
+    {
+      "version": "1.3.1-demo.4",
+      "same_visit_signing": {
+        "first_signature_name": "Firma en Caja",
+        "after_second_signature_name": "Firma en Salón",
+        "signature_previews": 1,
+        "scope": "one signature per complete visit, not per sector"
+      },
+      "separate_audits_signatures_preserved_after_reload": true,
+      "resolution": {
+        "report_control_blocks": 2,
+        "resolution_action_rows": 2,
+        "book_control_blocks": 1,
+        "book_resolution_actions": 1,
+        "stored_audits": 3,
+        "duplicate_control_ids": false
+      },
+      "one_resolution_event_without_new_records": true
+    },
+    {
+      "version": "2.0.0-rc.6",
+      "same_visit_signing": {
+        "first_signature_name": "Firma en Caja",
+        "after_second_signature_name": "Firma en Salón",
+        "signature_previews": 1,
+        "scope": "one signature per complete visit, not per sector"
+      },
+      "separate_audits_signatures_preserved_after_reload": true,
+      "resolution": {
+        "report_control_blocks": 2,
+        "resolution_action_rows": 2,
+        "book_control_blocks": 1,
+        "book_resolution_actions": 1,
+        "stored_audits": 3,
+        "duplicate_control_ids": false
+      },
+      "one_resolution_event_without_new_records": true
+    }
+  ],
+  "behavior_matches_baseline": true,
+  "reported_sector_signature_scope_requires_clarification": false,
+  "user_clarification": "Caja y Salón pertenecen a la misma auditoría; se observa en Detalle y los ítems reaparecen debajo de Resolución.",
+  "detail_open_method": "Programmatic click dispatch to isolate detail content from device viewport hit testing"
+}

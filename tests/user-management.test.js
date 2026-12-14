@@ -84,3 +84,11 @@ test('restablecer exige cuenta activa y solo rota la credencial sin tocar permis
  assert.equal(f.calls.filter(c=>c.name==='capo_set_member').length,0);assert.equal(f.calls.find(c=>c.name==='update').target,other);
  assert.deepEqual(Object.keys(f.calls.find(c=>c.name==='update').args),['password']);
 });
+
+test('estado directo: RPC independiente solo recibe el estado y Auth confirma el bloqueo, sin sobrescribir permisos',async()=>{
+ const f=fixture();const r=await f.handler(request({action:'set-active',target:other,active:false}));assert.equal(r.status,200);
+ assert.deepEqual(f.calls.find(c=>c.name==='capo_set_member_active').args,{target:other,enabled:false});
+ assert.deepEqual(f.calls.find(c=>c.name==='update').args,{ban_duration:'876000h'});
+ assert.equal(f.calls.filter(c=>c.name==='capo_set_member').length,0);
+ for(const role of ['auditor','direction'])assert.equal((await fixture(role).handler(request({action:'set-active',target:other,active:true}))).status,403);
+});

@@ -1,0 +1,235 @@
+{
+  "baseline_commit": "18cfe609c9060b95b31bbbd9a8890b1b14ef525e",
+  "baseline_version": "1.3.1-demo.4",
+  "candidate_version": "2.0.0-rc.7",
+  "shared_ui_functions": {
+    "audit": {
+      "present": true,
+      "unchanged": true
+    },
+    "toast": {
+      "present": true,
+      "unchanged": true
+    },
+    "decorate": {
+      "present": true,
+      "unchanged": true
+    },
+    "save": {
+      "present": true,
+      "unchanged": true
+    },
+    "updateSave": {
+      "present": true,
+      "unchanged": true
+    },
+    "touch": {
+      "present": true,
+      "unchanged": false
+    },
+    "antecedentSelector": {
+      "present": true,
+      "unchanged": true
+    },
+    "adviceHTML": {
+      "present": true,
+      "unchanged": true
+    },
+    "refreshAdvice": {
+      "present": true,
+      "unchanged": true
+    },
+    "navigateControl": {
+      "present": true,
+      "unchanged": true
+    },
+    "checklistNavigation": {
+      "present": true,
+      "unchanged": true
+    },
+    "historicWarningHTML": {
+      "present": true,
+      "unchanged": true
+    },
+    "importEquivalenceHTML": {
+      "present": true,
+      "unchanged": true
+    },
+    "equivalenceForm": {
+      "present": true,
+      "unchanged": true
+    },
+    "render": {
+      "present": true,
+      "unchanged": false
+    },
+    "heading": {
+      "present": true,
+      "unchanged": true
+    },
+    "empty": {
+      "present": true,
+      "unchanged": true
+    },
+    "home": {
+      "present": true,
+      "unchanged": true
+    },
+    "newForm": {
+      "present": true,
+      "unchanged": false
+    },
+    "drafts": {
+      "present": true,
+      "unchanged": true
+    },
+    "editor": {
+      "present": true,
+      "unchanged": false
+    },
+    "controlCard": {
+      "present": true,
+      "unchanged": true
+    },
+    "auditTable": {
+      "present": true,
+      "unchanged": true
+    },
+    "historyPage": {
+      "present": true,
+      "unchanged": true
+    },
+    "sectorOptions": {
+      "present": true,
+      "unchanged": true
+    },
+    "controlOptions": {
+      "present": true,
+      "unchanged": true
+    },
+    "settings": {
+      "present": true,
+      "unchanged": true
+    },
+    "backup": {
+      "present": true,
+      "unchanged": true
+    },
+    "modal": {
+      "present": true,
+      "unchanged": true
+    },
+    "stopRecognition": {
+      "present": true,
+      "unchanged": true
+    },
+    "closeModal": {
+      "present": true,
+      "unchanged": false
+    },
+    "managerEditor": {
+      "present": true,
+      "unchanged": false
+    },
+    "openSignature": {
+      "present": true,
+      "unchanged": false
+    },
+    "importChecklistPreview": {
+      "present": true,
+      "unchanged": true
+    },
+    "reportSettings": {
+      "present": true,
+      "unchanged": false
+    },
+    "readReportFilters": {
+      "present": true,
+      "unchanged": true
+    },
+    "selectedReports": {
+      "present": true,
+      "unchanged": false
+    },
+    "reportOptions": {
+      "present": true,
+      "unchanged": true
+    },
+    "showReport": {
+      "present": true,
+      "unchanged": true
+    },
+    "detail": {
+      "present": true,
+      "unchanged": false
+    },
+    "pointHistory": {
+      "present": true,
+      "unchanged": true
+    },
+    "configForm": {
+      "present": true,
+      "unchanged": true
+    },
+    "compress": {
+      "present": true,
+      "unchanged": true
+    },
+    "dictate": {
+      "present": true,
+      "unchanged": true
+    },
+    "review": {
+      "present": true,
+      "unchanged": true
+    },
+    "restorePending": {
+      "present": true,
+      "unchanged": true
+    },
+    "updateConnection": {
+      "present": true,
+      "unchanged": false
+    },
+    "showUpdate": {
+      "present": true,
+      "unchanged": true
+    }
+  },
+  "modules": {
+    "src/domain.js": {
+      "unchanged": false
+    },
+    "src/checklist.js": {
+      "unchanged": true
+    },
+    "src/equivalence.js": {
+      "unchanged": true
+    },
+    "src/reports.js": {
+      "unchanged": false
+    },
+    "src/export.js": {
+      "unchanged": false
+    },
+    "src/pdf.js": {
+      "unchanged": false
+    },
+    "src/video.js": {
+      "unchanged": true
+    },
+    "src/signature.js": {
+      "unchanged": true
+    },
+    "src/references.js": {
+      "unchanged": true
+    }
+  },
+  "report_selection_cases_identical_without_new_signatures": 400,
+  "no_legacy_function_removed": true,
+  "explicit_extensions": [
+    "auditor signatures scoped by audit and sector, independent from legacy managerSignature",
+    "resolution action beside its existing observation instead of a second list",
+    "staff status action and recovery instructions without SMTP"
+  ]
+}

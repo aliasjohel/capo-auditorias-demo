@@ -9,7 +9,6 @@ import {
 import {
   authClient,
   signIn,
-  recoverPassword,
   newPassword,
   consumeAuthLink,
   offlineSession,
@@ -101,7 +100,7 @@ export async function enterWorkspace() {
   let current = session;
   if (!current)
     current = await new Promise((resolve) => {
-      root.innerHTML = `<main class="card padded auth-card"><img width="80" src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="CAPO"><h1>CAPO Auditorías · 2.0 candidata</h1><p>Acceso exclusivo para cuentas autorizadas.</p><form id="capo-login"><label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password"></label><button class="primary" type="submit">Iniciar sesión</button><button class="secondary" name="recover" type="button">Recuperar contraseña</button><p role="status" id="auth-status"></p></form></main>`;
+      root.innerHTML = `<main class="card padded auth-card"><img width="80" src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="CAPO"><h1>CAPO Auditorías · 2.0 candidata</h1><p>Acceso exclusivo para cuentas autorizadas.</p><form id="capo-login"><label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password"></label><button class="primary" type="submit">Iniciar sesión</button><p class="password-help">Si olvidaste tu contraseña, contactá al administrador</p><p role="status" id="auth-status"></p></form></main>`;
       const form = document.getElementById("capo-login"),
         status = document.getElementById("auth-status");
       status.textContent = linkNotice;
@@ -118,18 +117,7 @@ export async function enterWorkspace() {
           submit.disabled = false;
         }
       };
-      form.elements.recover.onclick = async () => {
-        try {
-          if (!form.email.reportValidity()) return;
-          status.textContent = await recoverPassword(
-            client,
-            form.email.value,
-            redirect,
-          );
-        } catch (e) {
-          status.textContent = e.message;
-        }
-      };
+
     });
   workspaceUser=current.user.id;remote.expectedUser=workspaceUser;
   let temporaryState = null;

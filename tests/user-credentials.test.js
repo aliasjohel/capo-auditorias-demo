@@ -19,6 +19,7 @@ test('credenciales temporales: RLS bloquea antes del cambio, caducidad, huella y
   await db.exec(await readFile('supabase/migrations/20261213171542_capo_user_management.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261213172924_capo_password_completion_sessions.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261213173130_capo_completed_credential_privacy.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261214000726_capo_member_activation.sql','utf8'));
   for(const [id,role] of [[admin,'admin'],[auditor,'auditor']]){
    await db.query('insert into auth.users(id) values($1)',[id]);await db.query('insert into auth.sessions values($1,$1)',[id]);await db.query('insert into public.capo_members values($1,$2,$3,true,now())',[id,'Sintético',role]);
   }
@@ -41,5 +42,17 @@ test('credenciales temporales: RLS bloquea antes del cambio, caducidad, huella y
   await db.exec('reset role');await db.query("update capo_private.temporary_credentials set required=true,expires_at=now()-interval '1 minute' where user_id=$1",[auditor]);
   await db.exec('set role authenticated');assert.equal((await db.query('select public.capo_access_state() as state')).rows[0].state.expired,true);
   await db.exec('reset role;set role service_role');await assert.rejects(db.query(`select public.capo_credential_control($1,'complete',$2,1,$1,$1)`,[auditor,'c'.repeat(64)]));
+  await db.exec('reset role');
+  await db.query("insert into public.capo_branch_access values($1,'20000000-0000-4000-8000-000000000001',true,true)",[auditor]);
+  const before=(await db.query('select display_name,role from public.capo_members where user_id=$1',[auditor])).rows;
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec('set role authenticated');
+  await assert.rejects(db.query('select public.capo_set_member_active($1,false)',[admin]));
+  await db.query('select public.capo_set_member_active($1,false)',[auditor]);
+  await db.query('select public.capo_set_member_active($1,true)',[auditor]);await db.exec('reset role');
+  assert.deepEqual((await db.query('select display_name,role from public.capo_members where user_id=$1',[auditor])).rows,before);
+  assert.equal((await db.query('select * from public.capo_branch_access where user_id=$1',[auditor])).rows.length,1);
+  assert.equal((await db.query('select * from auth.sessions where user_id=$1',[auditor])).rows.length,0);
+  await db.query('insert into auth.sessions values($1,$1)',[auditor]);await db.query("select set_config('request.jwt.claim.sub',$1,false)",[auditor]);await db.exec('set role authenticated');
+  await assert.rejects(db.query('select public.capo_set_member_active($1,true)',[admin]));
  }finally{await db.close();}
 });

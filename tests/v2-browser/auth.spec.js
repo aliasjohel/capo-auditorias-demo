@@ -14,6 +14,14 @@ for(const [role,label] of [['admin','Administrador'],['auditor','Auditor'],['dir
     await modal.getByRole('button',{name:'Cerrar sesión',exact:true}).click();await expect(page.locator('#capo-login')).toBeVisible();
   });
 }
+
+for(const role of ['admin','auditor'])test(`auditor autenticado ${role}: nombre no editable, creación offline y nombre histórico estable`,async({page,context})=>{
+ const m=await mock(context,role),d=cleanData(),branch=crypto.randomUUID(),sector=crypto.randomUUID(),control=crypto.randomUUID();d.branches=[{id:branch,name:'Sucursal de identidad',active:true}];d.sectors=[{id:sector,name:'Caja',active:true,order:0}];d.controls=[{id:control,name:'Control identidad',sectorId:sector,active:true,order:0,branchIds:[]}];m.records.push(...recordsOf(d).map(r=>({...r,revision:1,created_by:user})));m.branchAccess.push({branch_id:branch,can_audit:true,can_report:true});
+ await page.goto('/');await login(page);await context.setOffline(true);await page.getByRole('button',{name:'Iniciar control',exact:true}).click();const field=page.getByLabel('Nombre del auditor *',{exact:true});await expect(field).toHaveValue('Cuenta sintética');await expect(field).toHaveAttribute('readonly','');await field.evaluate(input=>{input.value='Nombre alterado desde formulario';});await page.getByLabel('Sucursal *',{exact:true}).selectOption(branch);await page.getByRole('button',{name:'Comenzar auditoría',exact:true}).click();await expect(page.locator('.sector-tabs')).toBeVisible();
+ const audit=await page.evaluate(async()=>new Promise(resolve=>{const r=indexedDB.open('capo-v2-pvbrrjaceohzievqhqjp-10000000-0000-4000-8000-000000000001',1);r.onsuccess=()=>{const db=r.result,q=db.transaction('vault').objectStore('vault').get('workspace');q.onsuccess=()=>{resolve(q.result.data.audits[0]);db.close();}}}));expect(audit.auditor).toBe('Cuenta sintética');expect(audit.auditorUserId).toBe(user);
+ await context.setOffline(false);await page.evaluate(()=>window.dispatchEvent(new Event('online')));await expect.poll(()=>m.records.find(r=>r.kind==='audit')?.payload.auditor).toBe('Cuenta sintética');
+ await context.route('**/rest/v1/capo_members*',route=>route.fulfill({status:200,json:[{user_id:user,display_name:'Nombre de perfil nuevo',role,active:true}]}));await page.reload();await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();await page.getByRole('button',{name:'Auditorías en curso',exact:true}).click();await expect(page.locator('.draft-card')).toContainText('Cuenta sintética');expect(m.records.find(r=>r.kind==='audit').payload.auditorUserId).toBe(user);
+});
 test('cambio de contraseña propio desde Mi cuenta conserva la identidad y vuelve a abrir la sesión',async({page,context})=>{
   await mock(context,'auditor');await page.goto('/');await login(page);await page.locator('.top-avatar[data-action=account]').click();
   await page.getByLabel('Contraseña actual',{exact:true}).fill('synthetic-password');
@@ -77,6 +85,7 @@ async function mock(context, role = "admin", accountId=user, accountEmail="synth
         const u={...body,id:crypto.randomUUID(),display_name:body.first_name+' '+body.last_name,status:'Cambio de contraseña pendiente',temporary_required:true,last_sign_in_at:null};managed.push(u);
         return route.fulfill({status:200,json:{ok:true,id:u.id,temporary_password:'synthetic-private-temporary-password',temporary_expires_at:'2099-01-01T00:00:00Z'}});
       }
+      if(body.action==='set-active'){const u=managed.find(u=>u.id===body.target);Object.assign(u,{active:body.active,status:body.active?'Activo':'Inactivo'});return route.fulfill({status:200,json:{ok:true,active:body.active}});}
       if(body.action==='update'){const u=managed.find(u=>u.id===body.target);Object.assign(u,body,{display_name:body.first_name+' '+body.last_name,status:body.active?'Activo':'Inactivo'});return route.fulfill({status:200,json:{ok:true}});}
       if(body.action==='reset-password')return route.fulfill({status:200,json:{ok:true,temporary_password:'synthetic-reset-temporary-password',temporary_expires_at:'2099-01-01T00:00:00Z'}});
       return route.fulfill({status:200,json:{ok:true}});
@@ -136,6 +145,7 @@ async function mock(context, role = "admin", accountId=user, accountEmail="synth
         value={conflict:false,record};
       }
     }
+    else if (url.pathname === "/rest/v1/rpc/capo_check_report") value=true;
     else if (url.pathname === "/rest/v1/rpc/capo_usage")
       value = { storageBytes: 0, storageObjects: 0, recordsBytes: 0 };
     else throw Error("Solicitud no prevista en prueba local: " + url.pathname);
@@ -165,16 +175,17 @@ test('Gestión de usuarios visible tras Configuración: alta, sucursales, secret
   await page.setViewportSize({width:393,height:851});
   const reset=row.getByRole('button',{name:'Restablecer contraseña',exact:true});await expect(reset).toBeVisible();await reset.scrollIntoViewIfNeeded();
   const bounds=await reset.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(393);
-  page.once('dialog',d=>d.accept());await reset.click();
+  await reset.click();
   await expect(page.getByRole('dialog')).toContainText('vence en 24 horas');
   expect(await page.getByLabel('Contraseña temporal',{exact:true}).inputValue()).toBe('synthetic-reset-temporary-password');
   await page.getByRole('button',{name:'Ya la guardé de forma privada'}).click();
   expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('synthetic-reset-temporary-password');
   await page.getByRole('button',{name:'Actualizar lista',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
-  await row.getByRole('button',{name:'Editar permisos'}).click();
+  await row.getByRole('button',{name:'Editar usuario'}).click();
   await page.getByLabel('Rol',{exact:true}).selectOption('direction');await page.getByLabel('Usuario activo').uncheck();
   await page.getByRole('button',{name:'Guardar usuario'}).click();await expect(row).toContainText('Inactivo');
   await expect(row.getByRole('button',{name:'Restablecer contraseña',exact:true})).toBeDisabled();
+  await row.getByRole('button',{name:'Reactivar usuario',exact:true}).click();await expect(row).toContainText('Activo');await expect(row.getByRole('button',{name:'Restablecer contraseña',exact:true})).toBeEnabled();page.once('dialog',d=>d.accept());await row.getByRole('button',{name:'Desactivar usuario',exact:true}).click();await expect(row).toContainText('Inactivo');
   await page.locator('.top-avatar[data-action=account]').click();await expect(page.getByRole('dialog')).toContainText('Administrador');
   await page.getByRole('button',{name:'Cerrar',exact:true}).click();await page.setViewportSize({width:393,height:851});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
@@ -270,6 +281,25 @@ test('Auditor móvil firma y finaliza con sincronización durante ambos diálogo
   await page.reload();await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();
   await expect(page.locator('#toast')).not.toContainText('Otra ventana');
 });
+
+test('firmas de Caja y Salón no se pisan entre sectores ni auditorías y Resolución no repite el Libro de actas',async({page,context})=>{
+ await page.setViewportSize({width:393,height:851});const m=await mock(context,'auditor'),d=cleanData();
+ d.branches=[{id:crypto.randomUUID(),name:'ACEPTACIÓN · Firma por sector',active:true}];d.sectors=['Caja','Salón'].map((name,order)=>({id:crypto.randomUUID(),name,order,active:true}));d.controls=d.sectors.map(x=>({id:crypto.randomUUID(),name:x.name==='Caja'?'Caja de prueba':'Libro de actas',sectorId:x.id,order:0,active:true,branchIds:[]}));
+ const make=time=>{const a=createAudit(d,{branchId:d.branches[0].id,date:'2026-12-13',startTime:time,auditor:'Auditor de prueba',responsible:'Encargado',general:''});a.items.forEach(i=>{i.status='observed';i.observation='Observación de prueba';});return a;},a=make('10:00'),b=make('11:00');d.audits=[a,b];
+ m.records.push(...recordsOf(d).map(r=>({...r,revision:1,created_by:user})));m.branchAccess.push({branch_id:d.branches[0].id,can_audit:true,can_report:true});
+ await page.goto('/');await login(page);
+ async function resume(id){await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await page.getByRole('button',{name:'Auditorías en curso',exact:true}).click();await page.locator(`[data-action=resume][data-id="${id}"]`).click();}
+ async function sign(sector,name){await page.locator('.sector-tabs [data-action=sector]').filter({hasText:sector}).click();await page.locator('[data-action=sign-sector]').click();await page.locator('#signature-name').fill(name);const canvas=page.locator('#signature-pad');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();await page.mouse.move(box.x+10,box.y+15);await page.mouse.down();await page.mouse.move(box.x+90,box.y+50,{steps:8});await page.mouse.up();const pull=page.waitForResponse(r=>r.url().includes('/rest/v1/capo_records'));await page.evaluate(()=>window.dispatchEvent(new Event('online')));await pull;await page.getByRole('button',{name:'Confirmar firma',exact:true}).click();await expect(page.locator('#sector-signature-preview img')).toHaveCount(1);}
+ await resume(a.id);await sign('Caja','Firma Caja A');await sign('Salón','Firma Salón A');
+ await expect.poll(()=>m.records.find(r=>r.id===a.id)?.payload.sectorSignatures?.length).toBe(2);
+ await resume(b.id);await sign('Caja','Firma Caja B');await page.reload();await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();await resume(a.id);
+ await expect(page.locator('#sector-signature-preview')).toContainText('Firma Caja A');await page.locator('.sector-tabs [data-action=sector]').filter({hasText:'Salón'}).click();await expect(page.locator('#sector-signature-preview')).toContainText('Firma Salón A');
+ await page.getByRole('button',{name:'Revisar y finalizar',exact:true}).click();await page.getByRole('button',{name:'Confirmar finalización',exact:true}).click();
+ await page.locator(`[data-action=detail][data-id="${a.id}"]`).click();const modal=page.getByRole('dialog');await expect(modal.locator('.sector-auditor-signature')).toHaveCount(2);await expect(modal.locator('h4').filter({hasText:'Libro de actas'})).toHaveCount(1);
+ const book=modal.locator('.detail-control').filter({hasText:'Libro de actas'});await expect(book.locator('.resolution-actions')).toHaveCount(1);await book.getByRole('button',{name:'Marcar solucionada',exact:true}).click();await expect(page.getByRole('dialog').locator('.sector-auditor-signature')).toHaveCount(2);
+ await expect.poll(()=>m.records.find(r=>r.id===a.id).payload.items.find(i=>i.name==='Libro de actas').resolutionEvents?.length).toBe(1);expect(m.records.find(r=>r.id===b.id).payload.sectorSignatures[0].name).toBe('Firma Caja B');
+ const downloaded=page.waitForEvent('download');await page.getByRole('dialog').getByRole('button',{name:'Exportar Excel',exact:true}).click();const file=await downloaded,bookFile=new ExcelJS.Workbook();await bookFile.xlsx.load(await (await import('node:fs/promises')).readFile(await file.path()));expect(bookFile.worksheets[0].getImages().length).toBe(2);
+});
 for (const type of ["invite", "recovery"]) {
   test(`correo predeterminado ${type}: acepta sesión implícita con cliente PKCE`, async ({page,context}) => {
     await mock(context, "auditor");
@@ -324,10 +354,8 @@ test("acceso privado, recuperación, sesión persistente y separación de la DEM
     page.getByRole("heading", { name: /2.0 candidata/ }),
   ).toBeVisible();
   await page.getByLabel("Correo electrónico").fill("synthetic@example.test");
-  await page.getByRole("button", { name: "Recuperar contraseña" }).click();
-  await expect(page.locator("#auth-status")).toContainText(
-    "Si la cuenta está autorizada",
-  );
+  await expect(page.getByText('Si olvidaste tu contraseña, contactá al administrador',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Recuperar contraseña'})).toHaveCount(0);
   await page.getByLabel("Contraseña", { exact: true }).fill("wrong");
   await page
     .getByRole("button", { name: "Iniciar sesión", exact: true })

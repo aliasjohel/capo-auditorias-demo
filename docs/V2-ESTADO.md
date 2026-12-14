@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC7, 13/12/2026:** [Comparación con 1.3, firmas del auditor por sector, Resolución sin lista repetida y gestión de acceso sin SMTP](REVISION-FUNCIONAL-RC7.md). Conserva la firma previa del encargado; agrega acciones visibles de personal y estado atómico sin sobrescribir permisos.
+
 **RC6, 13/12/2026:** [Restablecer contraseña visible en PC y celular, mensajes de acceso y ciclo real de recuperación sin SMTP](RESTABLECER-ACCESO-RC6.md). Conserva usuarios, permisos, auditorías y evidencias; temporal válida por 24 horas y mínimo personal de seis caracteres.
 
 **RC5, 13/12/2026:** [Contraseña personal desde seis caracteres, sin composición obligatoria](CONTRASENAS-RC5.md). Sustituye el mínimo de doce indicado en los informes anteriores; mantiene el cambio temporal obligatorio y los límites de intentos.

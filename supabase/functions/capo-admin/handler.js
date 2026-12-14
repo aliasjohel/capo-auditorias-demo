@@ -233,7 +233,11 @@ export function makeAdminHandler({ getEnv, createClient }) {
           }
           return response(200, { users });
         }
-        if (!["create", "update", "reset-password"].includes(body.action))
+        if (
+          !["create", "update", "reset-password", "set-active"].includes(
+            body.action,
+          )
+        )
           return response(400, { error: "Operación no admitida" });
         if (body.target === identity.user.id)
           return response(403, {
@@ -258,8 +262,30 @@ export function makeAdminHandler({ getEnv, createClient }) {
           if (body.action === "reset-password" && !row.data.active)
             return response(400, {
               error:
-                "Cuenta desactivada. Activala desde Editar permisos antes de restablecer la contraseña.",
+                "Cuenta desactivada. Activala con Reactivar usuario antes de restablecer la contraseña.",
             });
+        }
+        if (body.action === "set-active") {
+          if (typeof body.active !== "boolean")
+            return response(400, { error: "Estado de usuario inválido." });
+          const changed = await caller.rpc("capo_set_member_active", {
+            target,
+            enabled: body.active,
+          });
+          if (changed.error)
+            return response(403, {
+              error:
+                "No se confirmó el cambio de estado. Actualizá la lista y verificá tus permisos.",
+            });
+          const auth = await server.auth.admin.updateUserById(target, {
+            ban_duration: body.active ? "none" : "876000h",
+          });
+          if (auth.error)
+            return response(502, {
+              error:
+                "El estado de CAPO se guardó, pero falta confirmar el acceso en Auth. Actualizá la lista y repetí la operación; los datos se conservan.",
+            });
+          return response(200, { ok: true, active: body.active });
         }
         if (body.action !== "reset-password") {
           if (
@@ -330,9 +356,20 @@ export function makeAdminHandler({ getEnv, createClient }) {
               },
             });
             if (made.error || !made.data.user) {
-              if(['email_exists','user_already_exists'].includes(made.error?.code))
-                return response(409, {code:'account_exists',error:'El correo ya tiene una cuenta. No se creó otra ni se cambiaron sus datos. Buscala en Gestión de usuarios y usá Restablecer contraseña; si está desactivada, activala primero.'});
-              return response(400, {error:'No se pudo crear la cuenta. Revisá el correo y reintentá; si ya existe, gestioná su acceso desde la lista de usuarios.'});
+              if (
+                ["email_exists", "user_already_exists"].includes(
+                  made.error?.code,
+                )
+              )
+                return response(409, {
+                  code: "account_exists",
+                  error:
+                    "El correo ya tiene una cuenta. No se creó otra ni se cambiaron sus datos. Buscala en Gestión de usuarios y usá Restablecer contraseña; si está desactivada, activala primero.",
+                });
+              return response(400, {
+                error:
+                  "No se pudo crear la cuenta. Revisá el correo y reintentá; si ya existe, gestioná su acceso desde la lista de usuarios.",
+              });
             }
             target = made.data.user.id;
           }
@@ -379,6 +416,10 @@ export function makeAdminHandler({ getEnv, createClient }) {
               error:
                 "No se confirmaron los permisos. Verificá el estado antes de reintentar.",
             });
+          }
+          if(body.action==='update' && !body.active){
+            const revoked=await caller.rpc('capo_set_member_active',{target,enabled:false});
+            if(revoked.error)return response(502,{error:'El usuario quedó desactivado; falta confirmar la revocación. Repetí Desactivar usuario antes de reactivarlo.'});
           }
           const updated = await server.auth.admin.updateUserById(target, {
             ban_duration: body.active ? "none" : "876000h",

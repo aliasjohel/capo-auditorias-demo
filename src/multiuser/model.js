@@ -13,7 +13,13 @@ export const COLLECTIONS = {
   audit: "audits",
 };
 export const keyOf = (r) => `${r.kind}:${r.id}`;
-export const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// PostgreSQL JSONB can reorder object keys. Order is meaningful for arrays,
+// but must not turn an unchanged record into a concurrent edit after a pull.
+const orderedJSON = (_key, value) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]]))
+    : value;
+export const equal = (a, b) => JSON.stringify(a,orderedJSON) === JSON.stringify(b,orderedJSON);
 export function cleanData() {
   return {
     schema: 1,

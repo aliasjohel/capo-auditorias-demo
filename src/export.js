@@ -77,6 +77,9 @@ export async function workbook(audits, { data: context } = {}) {
     ["Firma del encargado", 38],
     ["Videos adjuntos", 60],
     ...Array.from({ length: maxPhotos }, (_, n) => [`Fotografía ${n + 1}`, 30]),
+    ["Firmante del auditor por sector", 28],
+    ["Fecha de firma del sector", 25],
+    ["Firma del auditor por sector", 38],
   ];
   ws.columns = columns.map(([header, width]) => ({
     header,
@@ -120,6 +123,7 @@ export async function workbook(audits, { data: context } = {}) {
     });
   }
   for (const { a, i } of records) {
+    const sectorSignature=a.sectorSignatures?.find(s=>s.sectorId===i.sectorId);
     const linked = i.previousId
       ? i.linkedLabel ||
         linkedAntecedentLabel(
@@ -175,6 +179,9 @@ export async function workbook(audits, { data: context } = {}) {
         )
         .join("\n"),
       "Aclaración de firma": a.managerSignature?.name || "",
+      "Firmante del auditor por sector": sectorSignature?.name || "",
+      "Fecha de firma del sector": localDateTime(sectorSignature?.signedAt),
+      "Firma del auditor por sector": sectorSignature ? `Firma de ${sectorSignature.sectorName}` : "",
       "Fecha y hora de firma": localDateTime(a.managerSignature?.signedAt),
       "Firma del encargado": a.managerSignature
         ? "Firma manuscrita de la visita completa"
@@ -210,7 +217,7 @@ export async function workbook(audits, { data: context } = {}) {
     row.height = Math.min(
       409,
       Math.max(
-        i.photos.length || a.managerSignature ? 150 : 30,
+        i.photos.length || a.managerSignature || sectorSignature ? 150 : 30,
         lines * 15 + 12,
       ),
     );
@@ -227,15 +234,24 @@ export async function workbook(audits, { data: context } = {}) {
     };
     if (a.managerSignature)
       await addImage(a.managerSignature.data, 25, row.number);
+    if(sectorSignature)await addImage(sectorSignature.data,columns.length,row.number);
     for (let n = 0; n < i.photos.length; n++)
       await addImage(i.photos[n].data, 27 + n, row.number);
+  }
+  // A signed sector without interventions still needs its signature in the
+  // individual report. This labelled footer does not create an audit control.
+  for(const a of audits)for(const sig of a.sectorSignatures||[]){
+    if(records.some(r=>r.a.id===a.id && r.i.sectorId===sig.sectorId))continue;
+    const row=ws.addRow({Fecha:excelDate(a.date),Sucursal:a.branch.name,Auditor:a.auditor,Sector:sig.sectorName,"Control realizado":"Firma de sector · sin controles con intervención","Firmante del auditor por sector":sig.name,"Fecha de firma del sector":localDateTime(sig.signedAt),"Firma del auditor por sector":`Firma de ${sig.sectorName}`});
+    row.height=150;
+    await addImage(sig.data,columns.length,row.number);
   }
   ws.columns.forEach(
     (c, n) =>
       (c.numFmt =
         n === 0
           ? "dd/mm/yyyy"
-          : [20, 23].includes(n)
+          : ([20, 23].includes(n) || n===columns.length-2)
             ? "dd/mm/yyyy hh:mm"
             : "@"),
   );

@@ -390,6 +390,7 @@ export function validateBackup(b) {
       !str(a.date) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(a.date) ||
       !str(a.auditor) ||
+      (a.auditorUserId!==undefined && !validId(a.auditorUserId)) ||
       !/^\d{2}:\d{2}$/.test(a.startTime) ||
       !str(a.updatedAt) ||
       !Number.isInteger(a.revision) ||
@@ -418,6 +419,14 @@ export function validateBackup(b) {
         ))
     )
       throw Error("Firma del encargado inválida.");
+    if(a.sectorSignatures!==undefined){
+      if(!Array.isArray(a.sectorSignatures)||a.sectorSignatures.length>500)throw Error('Firmas de sectores inválidas.');
+      const signed=new Set();
+      for(const sig of a.sectorSignatures){
+        if(!sig || !validId(sig.sectorId) || signed.has(sig.sectorId) || !a.items.some(i=>i.sectorId===sig.sectorId) || !str(sig.sectorName) || !str(sig.contentKey) || !str(sig.name) || !sig.name.trim() || sig.name.length>160 || !str(sig.signedAt) || !Number.isFinite(Date.parse(sig.signedAt)) || !str(sig.data) || sig.data.length>2*1024*1024 || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(sig.data))throw Error('Firma de sector inválida.');
+        signed.add(sig.sectorId);
+      }
+    }
     const seen = new Set(),
       photos = new Set();
     for (const i of a.items) {

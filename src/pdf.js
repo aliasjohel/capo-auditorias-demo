@@ -261,6 +261,14 @@ export async function pdfDefinition(audits, { logoData } = {}) {
         paragraph(a.managerFeedback || "Sin observaciones registradas"),
       );
     }
+    for(const sectorSignature of a.sectorSignatures||[]){
+      content.push({stack:[
+        paragraph(`Firma del auditor · ${sectorSignature.sectorName}`,{bold:true,fontSize:11}),
+        {image:await addImage(sectorSignature.data),fit:[200,55],margin:[0,2,0,4]},
+        paragraph(`${sectorSignature.name} · ${dateTime(sectorSignature.signedAt)}`),
+        paragraph('Firma manuscrita de este sector y esta visita. No es una firma digital certificada.',{fontSize:9,color:MUTED})
+      ],unbreakable:true,margin:[0,6,0,6]});
+    }
     const sig = [
       paragraph("Firma del encargado", { bold: true, fontSize: 11 }),
       paragraph(
@@ -293,7 +301,7 @@ export async function pdfDefinition(audits, { logoData } = {}) {
           { margin: [0, 14, 0, 6] },
         ),
       );
-    sig.push({
+    if(!a.sectorSignatures?.length)sig.push({
       stack: [
         paragraph("Firma del auditor: __________________________"),
         paragraph(`Aclaración: ${a.auditor}`),

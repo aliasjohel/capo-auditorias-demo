@@ -70,6 +70,7 @@ export function selectReport(
         (scope !== "recurrence" ||
           (i.status === "observed" && i.relation === "recurrence")),
     );
+    if(copy.sectorSignatures && restrictedSector)copy.sectorSignatures=copy.sectorSignatures.filter(s=>s.sectorId===restrictedSector);
     if (restrictedSector && !includeVisitNotes) {
       copy.general = "";
       copy.managerFeedback = "";
@@ -128,7 +129,10 @@ export function videoEvidenceHTML(a, i, { editable = false, names } = {}) {
     )
     .join("");
 }
-export function reportHTML(audits) {
+export function sectorSignatureHTML(sig) {
+  return `<section class="sector-auditor-signature" data-signature-sector="${esc(sig.sectorId)}"><h3>Firma del auditor · ${esc(sig.sectorName)}</h3><img class="signature-image" src="${esc(sig.data)}" alt="Firma del auditor de ${esc(sig.sectorName)}"><p>${esc(sig.name)} · ${esc(new Date(sig.signedAt).toLocaleString('es-AR',{hour12:false}))}</p><p class="muted">Firma manuscrita de este sector y esta visita. No es una firma digital certificada.</p></section>`;
+}
+export function reportHTML(audits,{resolution=()=>''}={}) {
   if (!audits.length)
     return '<div class="notice"><p>Sin controles con intervención para los filtros seleccionados.</p></div>';
   const videoNames = new Map(
@@ -160,13 +164,13 @@ export function reportHTML(audits) {
           (
             i,
           ) => `<section class="detail-control"><h4>${esc(i.name)} <span class="badge ${i.status}">${STATES[i.status]}</span></h4>
-      ${i.observation ? `<p>${esc(i.observation)}</p>` : ""}${controlActivityHTML(i)}
+      ${i.observation ? `<p>${esc(i.observation)}</p>` : ""}${controlActivityHTML(i)}${resolution(a,i)}
       ${videoEvidenceHTML(a, i, { names: videoNames })}<div class="detail-photos">${i.photos.map((p) => `<figure><img src="${esc(p.data)}" alt="${esc(p.description || "Evidencia")}" loading="eager"><figcaption>${esc(p.description)}</figcaption></figure>`).join("")}</div></section>`,
         )
         .join("")}</section>`,
         )
         .join("")}
-      ${managerHTML(a)}<section class="auditor-signature"><p>Firma del auditor: __________________________</p><p>Aclaración: ${esc(a.auditor)}</p></section>
+      ${(a.sectorSignatures||[]).map(sectorSignatureHTML).join('')}${managerHTML(a)}${a.sectorSignatures?.length ? '' : `<section class="auditor-signature"><p>Firma del auditor: __________________________</p><p>Aclaración: ${esc(a.auditor)}</p></section>`}
     </article>`;
     })
     .join("");
