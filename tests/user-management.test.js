@@ -16,10 +16,11 @@ function fixture(role='admin',expired=false,temporary=role!=='admin',options={})
  }},rpc:async(name,args)=>{calls.push({name:args.operation,args});return {data:args.operation==='inventory'?[{user_id:other,required:true,expires_at:'2099-01-01T00:00:00Z'}]:{required:true,expires_at:'2099-01-01T00:00:00Z',version:1,fingerprint:'a'.repeat(64)}};}};
  const handler=makeAdminHandler({getEnv:k=>({CAPO_ALLOWED_ORIGIN:origin,CAPO_APP_URL:origin+'/capo/',SUPABASE_URL:url,SUPABASE_ANON_KEY:'public',SUPABASE_SERVICE_ROLE_KEY:'secret-only'})[k],createClient:(_,key)=>key==='secret-only'?server:caller});
  if(options.inactive)members[1].active=false;
+ if(options.deleted)members[1].deleted_at='2026-12-13T20:00:00Z';
  return {calls,handler};
 }
 const request=body=>new Request(origin+'/capo-admin',{method:'POST',headers:{Origin:origin,Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify(body)});
-const create={action:'create',first_name:'Nombre',last_name:'Apellido',email:'synthetic@example.test',role:'auditor',active:true,branches:[{branch_id:branch,can_audit:true,can_report:true}]};
+const create={action:'create',first_name:'Nombre',last_name:'Apellido',email:'personal@example.org',role:'auditor',active:true,branches:[{branch_id:branch,can_audit:true,can_report:true}]};
 test('altas manuales: secreto generado en servidor, cambio requerido antes de permisos y respuesta no cacheable',async()=>{
  const f=fixture(),r=await f.handler(request(create)),value=await r.json();assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');assert.match(value.temporary_password,/^[0-9a-f]{48}$/);
  assert.ok(f.calls.findIndex(c=>c.name==='issue')<f.calls.findIndex(c=>c.name==='capo_set_member'));
@@ -28,7 +29,7 @@ test('altas manuales: secreto generado en servidor, cambio requerido antes de pe
  assert.ok(!JSON.stringify(f.calls.find(c=>c.name==='issue')).includes(value.temporary_password));
 });
 test('roles ajenos y cambios propios se rechazan antes de mutar Auth',async()=>{
- for(const role of ['auditor','direction']){const f=fixture(role);for(const action of ['list','create','reset-password'])assert.equal((await f.handler(request({...create,action,target:other}))).status,403);assert.equal(f.calls.length,0);}
+ for(const role of ['auditor','direction']){const f=fixture(role);for(const action of ['list','create','reset-password','delete'])assert.equal((await f.handler(request({...create,action,target:other}))).status,403);assert.equal(f.calls.length,0);}
  const f=fixture();assert.equal((await f.handler(request({...create,action:'reset-password',target:admin}))).status,403);assert.equal(f.calls.length,0);
 });
 test('listado devuelve estado y correo, nunca contraseñas o huellas temporales',async()=>{
@@ -91,4 +92,14 @@ test('estado directo: RPC independiente solo recibe el estado y Auth confirma el
  assert.deepEqual(f.calls.find(c=>c.name==='update').args,{ban_duration:'876000h'});
  assert.equal(f.calls.filter(c=>c.name==='capo_set_member').length,0);
  for(const role of ['auditor','direction'])assert.equal((await fixture(role).handler(request({action:'set-active',target:other,active:true}))).status,403);
+});
+
+test('eliminación exige Administrador, prohíbe la propia cuenta y conserva Auth e identidad',async()=>{
+ const own=fixture();assert.equal((await own.handler(request({action:'delete',target:admin}))).status,403);assert.equal(own.calls.length,0);
+ const f=fixture();assert.equal((await f.handler(request({action:'delete',target:other}))).status,200);assert.deepEqual(f.calls.find(c=>c.name==='capo_delete_member').args,{target:other});assert.deepEqual(f.calls.find(c=>c.name==='update').args,{ban_duration:'876000h'});assert.equal(f.calls.filter(c=>['create','capo_set_member'].includes(c.name)).length,0);
+ for(const action of ['update','reset-password','set-active']){const deleted=fixture('admin',false,false,{deleted:true});assert.equal((await deleted.handler(request({...create,action,target:other}))).status,409);assert.equal(deleted.calls.length,0);}
+});
+
+test('producción rechaza altas con dominios .test antes de crear credenciales',async()=>{
+ const f=fixture();const r=await f.handler(request({...create,email:'capo.ui.123@example.test'}));assert.equal(r.status,400);assert.equal((await r.json()).code,'test_identity_blocked');assert.equal(f.calls.filter(c=>['create','issue','update','capo_set_member'].includes(c.name)).length,0);
 });

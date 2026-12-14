@@ -18,6 +18,9 @@ export function acceptanceHandler({ config, env, createClient, fetcher = fetch }
         const user=body.users[i];
         if (user.label!==labels[i] || user.email!==`capo.acceptance.${config.run}.${labels[i]}@example.test` || typeof user.password!=='string' || user.password.length<24) return json(400,{error:'synthetic_users_only'});
       }
+      // This project is now used by Alejandro. Historical helpers must never
+      // recreate acceptance identities in that shared environment.
+      if(config.ref==='pvbrrjaceohzievqhqjp' || env('SUPABASE_URL')==='https://pvbrrjaceohzievqhqjp.supabase.co')return json(410,{error:'production_test_provisioning_retired'});
       const operator=req.headers.get('X-Capo-Operator') || '';
       const guard=async()=>{
         const response=await fetcher(`https://api.supabase.com/v1/projects/${config.ref}`,{headers:{Authorization:`Bearer ${operator}`}});

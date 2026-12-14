@@ -85,6 +85,7 @@ async function mock(context, role = "admin", accountId=user, accountEmail="synth
         const u={...body,id:crypto.randomUUID(),display_name:body.first_name+' '+body.last_name,status:'Cambio de contraseña pendiente',temporary_required:true,last_sign_in_at:null};managed.push(u);
         return route.fulfill({status:200,json:{ok:true,id:u.id,temporary_password:'synthetic-private-temporary-password',temporary_expires_at:'2099-01-01T00:00:00Z'}});
       }
+      if(body.action==='delete'){const u=managed.find(u=>u.id===body.target);Object.assign(u,{active:false,deleted_at:new Date().toISOString(),status:'Eliminado',auth_blocked:true});return route.fulfill({status:200,json:{ok:true,deleted:true}});}
       if(body.action==='set-active'){const u=managed.find(u=>u.id===body.target);Object.assign(u,{active:body.active,status:body.active?'Activo':'Inactivo'});return route.fulfill({status:200,json:{ok:true,active:body.active}});}
       if(body.action==='update'){const u=managed.find(u=>u.id===body.target);Object.assign(u,body,{display_name:body.first_name+' '+body.last_name,status:body.active?'Activo':'Inactivo'});return route.fulfill({status:200,json:{ok:true}});}
       if(body.action==='reset-password')return route.fulfill({status:200,json:{ok:true,temporary_password:'synthetic-reset-temporary-password',temporary_expires_at:'2099-01-01T00:00:00Z'}});
@@ -183,14 +184,21 @@ test('Gestión de usuarios visible tras Configuración: alta, sucursales, secret
   await page.getByRole('button',{name:'Actualizar lista',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
   await row.getByRole('button',{name:'Editar usuario'}).click();
   await page.getByLabel('Rol',{exact:true}).selectOption('direction');await page.getByLabel('Usuario activo').uncheck();
-  await page.getByRole('button',{name:'Guardar usuario'}).click();await expect(row).toContainText('Inactivo');
+  await page.getByRole('button',{name:'Guardar usuario'}).click();await page.getByLabel('Estado de usuarios').selectOption('inactive');await expect(row).toContainText('Inactivo');
   await expect(row.getByRole('button',{name:'Restablecer contraseña',exact:true})).toBeDisabled();
-  await row.getByRole('button',{name:'Reactivar usuario',exact:true}).click();await expect(row).toContainText('Activo');await expect(row.getByRole('button',{name:'Restablecer contraseña',exact:true})).toBeEnabled();page.once('dialog',d=>d.accept());await row.getByRole('button',{name:'Desactivar usuario',exact:true}).click();await expect(row).toContainText('Inactivo');
+  await row.getByRole('button',{name:'Reactivar usuario',exact:true}).click();await page.getByLabel('Estado de usuarios').selectOption('active');await expect(row).toContainText('Activo');await expect(row.getByRole('button',{name:'Restablecer contraseña',exact:true})).toBeEnabled();page.once('dialog',d=>d.accept());await row.getByRole('button',{name:'Desactivar usuario',exact:true}).click();await page.getByLabel('Estado de usuarios').selectOption('inactive');await expect(row).toContainText('Inactivo');
   await page.locator('.top-avatar[data-action=account]').click();await expect(page.getByRole('dialog')).toContainText('Administrador');
   await page.getByRole('button',{name:'Cerrar',exact:true}).click();await page.setViewportSize({width:393,height:851});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
 
+
+for(const width of [1440,393])test(`personal ${width}px: búsqueda estados eliminación confirmada y cuenta propia protegida`,async({page,context})=>{
+ await page.setViewportSize({width,height:900});const m=await mock(context),target=crypto.randomUUID(),inactive=crypto.randomUUID();m.managed.push({id:target,first_name:'José',last_name:'Pérez',display_name:'José Pérez',email:'jp@example.org',role:'auditor',active:true,branches:[],status:'Activo'},{id:inactive,first_name:'Ana',last_name:'Gómez',display_name:'Ana Gómez',email:'ana@example.org',role:'auditor',active:false,branches:[],status:'Inactivo'});
+ await page.goto('/');await login(page);if(width===393)await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await page.getByRole('button',{name:'Gestión de usuarios',exact:true}).click();await expect(page.getByLabel('Estado de usuarios')).toHaveValue('active');await expect(page.locator('#users-list')).not.toContainText('Ana Gómez');
+ const search=page.getByLabel('Buscar por nombre, apellido o correo');await search.fill('perez');const row=page.locator('#users-list tbody tr').filter({hasText:'jp@example.org'});await expect(row).toBeVisible();page.once('dialog',d=>d.dismiss());await row.getByRole('button',{name:'Eliminar usuario',exact:true}).click();expect(m.managed.find(u=>u.id===target).deleted_at).toBeUndefined();page.once('dialog',d=>d.accept());await row.getByRole('button',{name:'Eliminar usuario',exact:true}).click();await expect(row).toHaveCount(0);await expect(page.locator('#users-message')).toContainText('Usuario eliminado');
+ await page.getByLabel('Estado de usuarios').selectOption('deleted');await expect(row).toContainText('Eliminado');await expect(row.getByRole('button',{name:'Editar usuario',exact:true})).toHaveCount(0);await expect(row.getByRole('button',{name:'Reactivar usuario',exact:true})).toHaveCount(0);await search.fill('ana@');await page.getByLabel('Estado de usuarios').selectOption('inactive');await expect(page.locator('#users-list')).toContainText('Ana Gómez');await search.fill('');await page.getByLabel('Estado de usuarios').selectOption('all');await expect(page.locator('#users-list tbody tr')).toHaveCount(3);await expect(page.locator('#users-list tbody tr').filter({hasText:'admin@example.test'}).getByRole('button',{name:'Eliminar usuario',exact:true})).toHaveCount(0);
+});
 test('temporal vencida muestra recuperación administrativa y no abre datos',async({page,context})=>{
  await mock(context,'auditor');let opened=false;page.on('request',r=>{if(r.url().includes('/rest/v1/capo_records'))opened=true;});
  await context.route('**/rest/v1/rpc/capo_access_state',route=>route.fulfill({status:200,json:{required:true,expired:true,version:1}}));

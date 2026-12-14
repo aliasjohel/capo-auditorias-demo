@@ -13,7 +13,7 @@ test('provisión de aceptación: firma, expiración, proyecto y emails sintétic
  assert.equal((await handler(await request({...payload,run:'another'}))).status,400);
  const wrong=structuredClone(payload);wrong.users[0].email='real-person@example.org';
  assert.equal((await handler(await request(wrong))).status,400);
- assert.equal((await handler(await request(payload))).status,403);
+ assert.equal((await handler(await request(payload))).status,410);
  config.expires=Date.now()-1;
  assert.equal((await handler(await request(payload))).status,403);
  assert.equal(calls,0);

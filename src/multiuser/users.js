@@ -1,3 +1,4 @@
+import {filterUsers} from "./user-filter.js";
 const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -12,8 +13,8 @@ const roles = {
   direction: "Dirección",
 };
 export async function mountUsers(root, { request, currentUser, branches }) {
-  let users = [];
-  root.innerHTML = `<div class="page-heading"><div><div class="eyebrow">ADMINISTRACIÓN DE CAPO</div><h1>Gestión de usuarios</h1><p>Altas privadas, roles y permisos por sucursal. Las operaciones se confirman en el servidor. Para recuperar el acceso, usá Restablecer contraseña junto a la persona.</p></div><div class="heading-actions"><button id="user-create" class="primary">Crear usuario</button><button id="user-refresh" class="secondary">Actualizar lista</button></div></div><p role="status" id="users-message"></p><section class="card padded" id="user-editor" hidden></section><section class="card padded" id="users-list">Consultando usuarios…</section>`;
+  let users = [], query="", state="active";
+  root.innerHTML = `<div class="page-heading"><div><div class="eyebrow">ADMINISTRACIÓN DE CAPO</div><h1>Gestión de usuarios</h1><p>Altas privadas, roles y permisos por sucursal. Las operaciones se confirman en el servidor. Para recuperar el acceso, usá Restablecer contraseña junto a la persona.</p></div><div class="heading-actions"><button id="user-create" class="primary">Crear usuario</button><button id="user-refresh" class="secondary">Actualizar lista</button></div></div><section class="card padded user-filters"><label>Buscar usuarios<input id="user-search" type="search" autocomplete="off" aria-label="Buscar por nombre, apellido o correo" placeholder="Nombre, apellido o correo"></label><label>Estado<select id="user-state" aria-label="Estado de usuarios"><option value="active">Activos</option><option value="inactive">Desactivados</option><option value="deleted">Eliminados</option><option value="all">Todos</option></select></label><p id="user-result-count" role="status"></p></section><p role="status" id="users-message"></p><section class="card padded" id="user-editor" hidden></section><section class="card padded" id="users-list">Consultando usuarios…</section>`;
   const message = root.querySelector("#users-message"),
     editor = root.querySelector("#user-editor");
   async function refresh() {
@@ -56,9 +57,16 @@ export async function mountUsers(root, { request, currentUser, branches }) {
     document.body.append(d);
     d.showModal();
   }
+  function userActions(u){
+    if(u.id===currentUser)return '<span>Tu cuenta: cambiá la contraseña desde Mi cuenta. No se permite eliminarla.</span>';
+    if(u.deleted_at)return `<span>Identidad histórica conservada</span>${u.auth_blocked===false?`<button class="secondary" data-user-delete="${u.id}">Completar revocación</button>`:''}`;
+    return `<button class="secondary" data-user-edit="${u.id}">Editar usuario</button><button class="secondary" data-user-reset="${u.id}" ${!u.active?'disabled title="Cuenta desactivada: usá Reactivar usuario antes de restablecer"':''}>Restablecer contraseña</button><button class="secondary" data-user-toggle="${u.id}">${u.active?'Desactivar usuario':'Reactivar usuario'}</button><button class="secondary danger-text" data-user-delete="${u.id}">Eliminar usuario</button>`;
+  }
   function renderList() {
+    const visible=filterUsers(users,query,state);
+    root.querySelector("#user-result-count").textContent=`${visible.length} usuario(s) · ${users.length} en total`;
     root.querySelector("#users-list").innerHTML =
-      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${users.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${u.id === currentUser ? "<span>Tu cuenta: cambiá la contraseña desde Mi cuenta.</span>" : `<button class="secondary" data-user-edit="${u.id}">Editar usuario</button><button class="secondary" data-user-reset="${u.id}" ${!u.active ? 'disabled title="Cuenta desactivada: activala desde Editar usuario antes de restablecer la contraseña"' : ""}>Restablecer contraseña</button><button class="secondary" data-user-toggle="${u.id}">${u.active?"Desactivar usuario":"Reactivar usuario"}</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${visible.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${userActions(u)}</td></tr>`).join("")}</tbody></table></div>`;
     root
       .querySelectorAll("[data-user-edit]")
       .forEach(
@@ -67,6 +75,16 @@ export async function mountUsers(root, { request, currentUser, branches }) {
             edit(users.find((u) => u.id === b.dataset.userEdit))),
       );
     bindStatusButtons();
+    root.querySelectorAll('[data-user-delete]').forEach(button=>button.onclick=async()=>{
+      const u=users.find(u=>u.id===button.dataset.userDelete);
+      if(!confirm(`¿Eliminar a ${u.display_name} (${u.email})? Se revocará el acceso y pasará a Eliminados. Sus auditorías, firmas, evidencias e identidad histórica se conservan.`))return;
+      button.disabled=true;
+      try{
+        await request({action:'delete',target:u.id});
+        if(editor.dataset.userId===u.id){editor.hidden=true;editor.innerHTML='';}
+        await refresh();message.textContent='Usuario eliminado. El acceso se revocó y su historial se conserva. Podés consultarlo con el filtro Eliminados.';
+      }catch(e){await refresh();message.textContent=e.message;}
+    });
     root.querySelectorAll("[data-user-reset]").forEach(
       (b) =>
         (b.onclick = async () => {
@@ -103,6 +121,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
     });
   }
   function edit(user) {
+    editor.dataset.userId=user?.id||"";
     editor.hidden = false;
     editor.innerHTML = `<h2>${user ? "Editar usuario" : "Crear usuario"}</h2><form id="user-management-form"><div class="form-grid"><label>Nombre<input name="first_name" maxlength="80" required value="${esc(user?.first_name)}" autocomplete="off"></label><label>Apellido<input name="last_name" maxlength="80" required value="${esc(user?.last_name)}" autocomplete="off"></label><label>Correo electrónico<input name="email" type="email" maxlength="254" required value="${esc(user?.email)}" ${user ? "readonly" : ""} autocomplete="off"></label><label>Rol<select name="role" aria-label="Rol">${Object.entries(
       roles,
@@ -190,6 +209,8 @@ export async function mountUsers(root, { request, currentUser, branches }) {
     };
     editor.scrollIntoView({ block: "start" });
   }
+  root.querySelector('#user-search').oninput=event=>{query=event.target.value;renderList();};
+  root.querySelector('#user-state').onchange=event=>{state=event.target.value;renderList();};
   root.querySelector("#user-create").onclick = () => edit(null);
   root.querySelector("#user-refresh").onclick = refresh;
   await refresh();

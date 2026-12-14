@@ -217,11 +217,13 @@ function makeAdminHandler({ getEnv, createClient }) {
               email: u.email,
               role: m.role,
               active: m.active,
+              deleted_at: m.deleted_at || null,
+              auth_blocked: !!u.banned_until && new Date(u.banned_until).getTime()>Date.now(),
               branches: access.filter((a) => a.user_id === m.user_id),
               temporary_required: !!t?.required,
               temporary_expires_at: t?.expires_at,
               last_sign_in_at: u.last_sign_in_at || null,
-              status: !m.active
+              status: m.deleted_at ? 'Eliminado' : !m.active
                 ? "Inactivo"
                 : u.banned_until &&
                     new Date(u.banned_until).getTime() > Date.now()
@@ -236,7 +238,7 @@ function makeAdminHandler({ getEnv, createClient }) {
           return response(200, { users });
         }
         if (
-          !["create", "update", "reset-password", "set-active"].includes(
+          !["create", "update", "reset-password", "set-active", "delete"].includes(
             body.action,
           )
         )
@@ -261,11 +263,19 @@ function makeAdminHandler({ getEnv, createClient }) {
             return response(404, {
               error: "La cuenta no pertenece al personal de CAPO.",
             });
+          if(row.data.deleted_at && body.action!=='delete')return response(409,{error:'La cuenta está eliminada. Su identidad e historial se conservan; no se puede editar, reactivar ni restablecer.'});
           if (body.action === "reset-password" && !row.data.active)
             return response(400, {
               error:
                 "Cuenta desactivada. Activala con Reactivar usuario antes de restablecer la contraseña.",
             });
+        }
+        if(body.action==='delete'){
+          const removed=await caller.rpc('capo_delete_member',{target});
+          if(removed.error)return response(403,{error:'No se pudo eliminar el usuario. No podés eliminar tu propia cuenta ni dejar el sistema sin administradores activos.'});
+          const blocked=await server.auth.admin.updateUserById(target,{ban_duration:'876000h'});
+          if(blocked.error)return response(502,{error:'La cuenta quedó eliminada en CAPO y sus sesiones se revocaron. Falta confirmar el bloqueo Auth: usá Eliminados y Completar revocación. Su historial se conserva.'});
+          return response(200,{ok:true,deleted:true});
         }
         if (body.action === "set-active") {
           if (typeof body.active !== "boolean")
@@ -346,6 +356,7 @@ function makeAdminHandler({ getEnv, createClient }) {
               !/^\S+@[^\s@]+\.[^\s@]+$/.test(body.email)
             )
               return response(400, { error: "Correo inválido." });
+            if(/@[^@]*\.test$/i.test(body.email.trim()))return response(400,{code:'test_identity_blocked',error:'No se permiten cuentas ficticias .test en el entorno utilizado por Alejandro. Las pruebas automáticas deben usar un entorno aislado.'});
             const made = await server.auth.admin.createUser({
               email: body.email.trim().toLowerCase(),
               password: temporaryPassword,
@@ -366,7 +377,7 @@ function makeAdminHandler({ getEnv, createClient }) {
                 return response(409, {
                   code: "account_exists",
                   error:
-                    "El correo ya tiene una cuenta. No se creó otra ni se cambiaron sus datos. Buscala en Gestión de usuarios y usá Restablecer contraseña; si está desactivada, activala primero.",
+                    "El correo ya tiene una cuenta. No se creó otra ni se cambiaron sus datos. Buscala en Gestión de usuarios con el filtro Todos. Si está activa, usá Restablecer contraseña; las cuentas eliminadas conservan su identidad histórica.",
                 });
               return response(400, {
                 error:

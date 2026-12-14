@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC8, 13/12/2026:** [Eliminación lógica del personal, búsqueda, estados y retirada segura de cuentas de prueba](GESTION-PERSONAL-RC8.md). Publicada y verificada con Supabase real en PC y móvil emulado. Inicio de sesión y restablecimiento en Android físico confirmados por el usuario; queda probar allí los nuevos controles de personal. Se conservan cuentas manuales, acceso administrativo e historial.
+
 **RC7, 13/12/2026:** [Comparación con 1.3, firmas del auditor por sector, Resolución sin lista repetida y gestión de acceso sin SMTP](REVISION-FUNCIONAL-RC7.md). Conserva la firma previa del encargado; agrega acciones visibles de personal y estado atómico sin sobrescribir permisos.
 
 **RC6, 13/12/2026:** [Restablecer contraseña visible en PC y celular, mensajes de acceso y ciclo real de recuperación sin SMTP](RESTABLECER-ACCESO-RC6.md). Conserva usuarios, permisos, auditorías y evidencias; temporal válida por 24 horas y mínimo personal de seis caracteres.

@@ -1,0 +1,48 @@
+{
+  "version": "2.0.0-rc.8",
+  "unit_sql_passed": 99,
+  "multiuser_browser_passed": 23,
+  "legacy_browser_passed": 34,
+  "smtp_pending": true,
+  "physical_android_login_reset_user_confirmed": true,
+  "physical_android_rc8_controls_pending": true,
+  "new_migrations": [
+    "capo_user_retirement"
+  ],
+  "previous_migrations_repeated": false,
+  "published_checks": {
+    "version": "2.0.0-rc.8",
+    "cases": [
+      "Real server refuses own deletion, Auditor administration and automated .test provisioning",
+      "Published PC: existing edit/reset/state/delete controls, cancel/confirm, search and deleted history",
+      "Deleted Auditor loses existing JWT data access, refresh and new login; reactivation/reset are blocked",
+      "Published mobile touch: existing edit/reset/state/delete controls, cancel/confirm, search and deleted history",
+      "20 proven synthetic staff logically retired; historical records, evidence, branch grants and manual/protected accounts unchanged",
+      "Published PC/mobile final lists default to active staff and retain all 20 retired identities under Eliminados"
+    ],
+    "passed": 6,
+    "failed": false,
+    "physical_android": false,
+    "public_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "existing_synthetic_accounts_only": true
+  },
+  "cleanup": {
+    "synthetic_accounts_retired": 20,
+    "historical_records_evidence_and_grants_unchanged": true,
+    "manual_and_protected_members_unchanged": true,
+    "retired_sessions": 0,
+    "auth_banned": true,
+    "administrative_access_preserved": true
+  },
+  "integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "publication": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "e92daad68410bfa78fe9b116a435992b8a76c0a9",
+    "definitive": false
+  }
+}
