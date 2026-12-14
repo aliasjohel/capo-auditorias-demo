@@ -40,7 +40,15 @@ export async function mock(context, role = "admin", accountId=user, accountEmail
       return route.fulfill({status:200,json:{ok:true}});
     }
     if(url.pathname.startsWith('/storage/v1/object/capo-evidence/')) {
-      if(req.method()==='POST') {files.set(url.pathname,{body:req.postDataBuffer(),contentType:req.headers()['content-type']});return route.fulfill({status:200,json:{Key:url.pathname}});}
+      if(req.method()==='POST') {
+        let body=req.postDataBuffer(),contentType=req.headers()['content-type'];
+        if(contentType.startsWith('multipart/form-data')){
+          const form=await new Response(body,{headers:{'content-type':contentType}}).formData();
+          const file=[...form.values()].find(v=>typeof v!=='string');
+          body=Buffer.from(await file.arrayBuffer());contentType=file.type;
+        }
+        files.set(url.pathname,{body,contentType});return route.fulfill({status:200,json:{Key:url.pathname}});
+      }
       const file=files.get(url.pathname);return route.fulfill(file?{status:200,...file}:{status:404,json:{error:'not found'}});
     }
     if (["/auth/v1/token", "/auth/v1/verify"].includes(url.pathname)) {
@@ -84,7 +92,7 @@ export async function mock(context, role = "admin", accountId=user, accountEmail
         { user_id: user, display_name: "Cuenta sintética", role, active: true },
       ];
     else if (url.pathname === "/rest/v1/capo_branch_access") value = branchAccess;
-    else if (url.pathname === "/rest/v1/capo_records") value = records;
+    else if (url.pathname === "/rest/v1/capo_records") value = records.filter(r=>['kind','id'].every(k=>!url.searchParams.has(k)||url.searchParams.get(k)==='eq.'+r[k]));
     else if(url.pathname==='/rest/v1/rpc/capo_hidden_test_records')value=records.filter(r=>r.test_data).map(r=>({kind:r.kind,id:r.id}));
     else if(url.pathname==='/rest/v1/rpc/capo_retire_catalog'){
       if(role!=='admin')return route.fulfill({status:403,json:{message:'Administración requerida',code:'42501'}});

@@ -57,6 +57,8 @@ function server() {
     async upload(path, blob) {
       files.set(path, blob);
     },
+    async current(r) {return structuredClone(records.get(keyOf(r))||null);},
+    async hydrate(r) {return hydrateRecord(r,path=>files.get(path));},
     async pull() {
       return Promise.all(
         [...records.values()].map((r) =>
@@ -70,6 +72,70 @@ function server() {
   };
 }
 const opts = { online: () => true };
+test('un recibo tardío de otra ventana no hace retroceder la revisión confirmada', async () => {
+  const store=await device(),remote=server(),id=crypto.randomUUID();
+  let d=await store.read();d.branches=[{id,name:'Primero'}];await store.write(d,d.token);
+  const first=await store.claim((await store.get()).pending[0].operation_id);
+  const received=await remote.commit(first);
+  await store.accept(first,received.record);
+  d=await store.read();d.branches[0].name='Segundo';await store.write(d,d.token);
+  const second=await store.claim((await store.get()).pending[0].operation_id);
+  const newer=await remote.commit(second);await store.accept(second,newer.record);
+  // Another window finally receives the first request's idempotent receipt.
+  await store.accept(first,received.record);
+  assert.equal((await store.get()).base['branch:'+id].revision,2);
+  d=await store.read();d.branches[0].name='Tercero';await store.write(d,d.token);
+  const engine=new SyncEngine(store,remote,opts);await engine.run();
+  assert.equal((await store.get()).conflicts.length,0);
+  assert.equal(remote.records.get('branch:'+id).payload.name,'Tercero');
+  await engine.stop();store.lock();
+});
+
+test('una respuesta de conflicto tardía no recrea conflictos de operaciones ya confirmadas',async()=>{
+  const store=await device(),remote=server();let d=await store.read();d.branches=[{id:crypto.randomUUID(),name:'Confirmado'}];await store.write(d,d.token);
+  const op=await store.claim((await store.get()).pending[0].operation_id),r=await remote.commit(op);await store.accept(op,r.record);
+  await store.conflict(op,r.record);
+  assert.equal((await store.get()).conflicts.length,0);store.lock();
+});
+
+test('actualizar y reabrir recupera un conflicto idéntico sin escrituras y conserva los originales',async()=>{
+  const store=await device(),remote=server(),id=crypto.randomUUID(),branch=crypto.randomUUID();
+  let d=await store.read();d.audits=[{id,branchId:branch,status:'completed',items:[{observation:'Texto original',photos:[{data:'data:image/png;base64,AQID'}],videos:[{data:'data:video/webm;base64,AQIDBA=='}]}],sectorSignatures:[{sectorId:crypto.randomUUID(),name:'Auditor',data:'data:image/png;base64,BAUG'}],managerSignature:{name:'Encargado',data:'data:image/png;base64,BwgJ'}}];
+  await store.write(d,d.token);const op=await store.claim((await store.get()).pending[0].operation_id);
+  const {record,files}=await mediaWire(op);for(const [path,blob]of files)await remote.upload(path,blob);
+  const saved={...record,revision:52,created_by:'admin'};remote.records.set(keyOf(op),saved);await store.conflict(op,await remote.hydrate(saved));
+  const archive=await store.recovery();store.lock();
+  const reopened=new AccountStore(PROJECT_REF,'admin',profile);let commits=0;remote.commit=async()=>{commits++;throw Error('No debe escribir');};
+  const engine=new SyncEngine(reopened,remote,opts);await engine.run();const v=await reopened.get();
+  assert.equal(commits,0);assert.equal(v.pending.length,0);assert.equal(v.conflicts.length,0);assert.equal(v.resolutions[0].choice,'identical');
+  assert.deepEqual(v.data.audits,d.audits);assert.deepEqual(v.resolutions[0].operation.payload,archive.workspace.pending[0].payload);assert.equal(v.base[keyOf(op)].revision,52);
+  await engine.stop();reopened.lock();
+});
+
+for(const change of ['observation','photo','signature','status','branch','deleted'])test('una diferencia real conserva el conflicto: '+change,async()=>{
+  const store=await device(),remote=server(),id=crypto.randomUUID(),branch=crypto.randomUUID();let d=await store.read();
+  d.audits=[{id,branchId:branch,status:'completed',items:[{observation:'Local',photos:[{data:'data:image/png;base64,AQID'}],videos:[]}],managerSignature:{name:'Original',data:'data:image/png;base64,BAUG'}}];
+  await store.write(d,d.token);const op=await store.claim((await store.get()).pending[0].operation_id),wire=await mediaWire(op);for(const [path,blob]of wire.files)await remote.upload(path,blob);
+  const r={...wire.record,revision:52};
+  if(change==='observation')r.payload.items[0].observation='Otra observación';
+  if(change==='photo')r.payload.items[0].photos=[];
+  if(change==='signature')r.payload.managerSignature.name='Otra persona';
+  if(change==='status')r.payload.status='draft';
+  if(change==='branch')r.branch_id=crypto.randomUUID();
+  if(change==='deleted')r.deleted=true;
+  remote.records.set(keyOf(op),r);await store.conflict(op,await remote.hydrate(r));let commits=0;remote.commit=async()=>{commits++;throw Error('No debe sobrescribir');};
+  const engine=new SyncEngine(store,remote,opts);await engine.run();const v=await store.get();
+  assert.equal(commits,0);assert.equal(v.pending.length,1);assert.equal(v.conflicts.length,1);assert.deepEqual(v.pending[0].payload,op.payload);assert.deepEqual(v.data.audits[0],d.audits[0]);
+  await engine.stop();store.lock();
+});
+
+test('la igualdad exacta no confirma evidencia remota ausente o alterada',async()=>{
+  const store=await device(),remote=server(),id=crypto.randomUUID();let d=await store.read();d.audits=[{id,branchId:crypto.randomUUID(),items:[],managerSignature:{data:'data:image/png;base64,AQID'}}];await store.write(d,d.token);
+  const op=await store.claim((await store.get()).pending[0].operation_id),wire=await mediaWire(op),r={...wire.record,revision:2};remote.records.set(keyOf(op),r);await store.conflict(op,r);
+  for(const path of wire.files.keys())remote.files.set(path,new Blob(['alterada']));
+  d=await store.read();const branchId=crypto.randomUUID();d.branches.push({id:branchId,name:'Otro cambio válido'});await store.write(d,d.token);
+  const engine=new SyncEngine(store,remote,opts);await engine.run();assert.equal((await store.get()).pending.length,1);assert.equal((await store.get()).conflicts.length,1);assert.equal(remote.records.get('branch:'+branchId).payload.name,'Otro cambio válido');await engine.stop();store.lock();
+});
 test('Realtime durante firma/finalización no equivale a otra ventana y conserva registros recibidos', async () => {
   const store = await device();
   const branch = {kind:'branch',id:crypto.randomUUID(),payload:{id:'branch',name:'Sucursal'},revision:1};

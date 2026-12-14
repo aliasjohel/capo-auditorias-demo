@@ -232,12 +232,24 @@ export class AccountStore {
     this.onchange?.();
     return viewToken;
   }
-  async accept(operation, remote) {
+  async accept(operation, remote, { equivalent = false } = {}) {
+    let accepted=false;
     await this.mutate((v) => {
+      const queued=v.pending.find(p=>p.operation_id===operation.operation_id);
+      // Responses can arrive in a different order in two windows. An old
+      // idempotent receipt must never roll back a newer confirmed revision.
+      if(!v.base[keyOf(remote)] || v.base[keyOf(remote)].revision<remote.revision)
+        v.base[keyOf(remote)] = remote;
+      if(!queued)return;
+      if(equivalent && (!equal(queued.payload,operation.payload) || !!queued.deleted!==!!operation.deleted))return;
+      accepted=true;
+      if(equivalent){
+        v.resolutions=[...(v.resolutions||[]),{operation:structuredClone(queued),remote:structuredClone(remote),choice:'identical',at:new Date().toISOString()}];
+        v.conflicts=v.conflicts.filter(c=>c.operation.operation_id!==operation.operation_id);
+      }
       v.pending = v.pending.filter(
         (p) => p.operation_id !== operation.operation_id,
       );
-      v.base[keyOf(remote)] = remote;
       for (const next of v.pending.filter(
         (p) => p.after === operation.operation_id,
       )) {
@@ -245,6 +257,7 @@ export class AccountStore {
         delete next.after;
       }
     });
+    return accepted;
   }
   async preserveRejected(rejected,reason){
     await this.mutate(v=>{v.resolutions=[...(v.resolutions||[]),...rejected.map(r=>({...structuredClone(r),choice:'rejected',reason,at:new Date().toISOString()}))];});
@@ -299,6 +312,8 @@ export class AccountStore {
   }
   async conflict(operation, remote) {
     await this.mutate((v) => {
+      // A second worker may have acknowledged this operation already.
+      if(!v.pending.some(p=>p.operation_id===operation.operation_id))return;
       if (
         !v.conflicts.some(
           (c) => c.operation.operation_id === operation.operation_id,

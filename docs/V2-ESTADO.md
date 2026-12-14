@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC11, 14/12/2026:** [Recibos tardíos, coordinación entre ventanas, recuperación conservadora y pruebas de firmas con mouse](SINCRONIZACION-RC11.md). La auditoría reportada está finalizada en Supabase; falta comparar la copia local de Alejandro para clasificar y resolver su operación concreta. No se sobrescribieron registros ni se repitieron migraciones.
+
 **RC10:** [Corrección de las causas de desbordamiento móvil y separación de pruebas/historial real en vistas, filtros e informes](MOVIL-Y-ARCHIVOS-RC10.md). Mantiene los originales y el checklist oficial. Agrega un alcance explícito para sucursales reales archivadas; los identificadores ficticios verificados quedan excluidos de las vistas habituales incluso con ese alcance.
 
 **RC9, 13/12/2026:** [Catálogos con baja lógica, búsqueda y estados; navegación móvil después de rechazos](CATALOGOS-Y-NAVEGACION-RC9.md). Se retiraron 18 elementos y se archivaron 12 auditorías sintéticas verificadas, conservando los 104 controles oficiales y toda la información histórica. Publicada y comprobada con Supabase real en PC y móvil emulado; pendiente aceptación de RC9 en Android físico.

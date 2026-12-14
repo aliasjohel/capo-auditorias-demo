@@ -1,4 +1,4 @@
-import { keyOf, canWrite } from "./model.js";
+import { keyOf, canWrite, equal } from "./model.js";
 import { mediaWire, hydrateRecord, withoutMedia, sha256 } from "./media.js";
 const checked = (result) => {
   if (result.error) throw result.error;
@@ -82,6 +82,9 @@ export class SupabaseRemote {
       }),
     );
   }
+  async current(r) {
+    return checked(await this.client.from('capo_records').select('*').eq('kind',r.kind).eq('id',r.id).maybeSingle());
+  }
   async upload(path, blob) {
     const { error } = await this.bucket.upload(path, blob, {
       contentType: blob.type,
@@ -140,7 +143,12 @@ export class SyncEngine {
       this.again = true;
       return this.running;
     }
-    this.running = this.perform().finally(() => {
+    // Serialize this account's workers across tabs/PWA windows. Server CAS and
+    // operation receipts still protect different devices and older clients.
+    const perform=()=>this.stopped?undefined:this.perform();
+    this.running = (globalThis.navigator?.locks
+      ? navigator.locks.request('capo-sync:'+this.store.name,perform)
+      : Promise.resolve().then(perform)).finally(() => {
       this.running = null;
       if (this.again && !this.stopped) {
         this.again = false;
@@ -173,7 +181,24 @@ export class SyncEngine {
         v.lastAuthorizedAt = Date.now();
       });
       let v = await this.store.get();
-      let retained = 0,rejected = 0;
+      let retained = 0,rejected = 0,confirmed = 0,unverified = 0;
+      // Old conflicts survive updates. Recheck only exact equality against a
+      // fresh authorized server read; differing versions remain untouched.
+      if(this.remote.current)for(const c of v.conflicts){
+        if(this.stopped)return;
+        if(!canWrite(this.store.profile,c.operation))continue;
+        try {
+        const current=await this.remote.current(c.operation);
+        if(this.store.profile.role==='auditor' && current?.created_by && current.created_by!==this.store.user)continue;
+        if(await this.acceptIdentical(c.operation,current))confirmed++;
+        } catch(error) {
+          if(error.code==='CAPO_UNAUTHORIZED')throw error;
+          // Missing/unavailable evidence cannot justify acknowledging a queue.
+          // Keep both versions without blocking unrelated authorized work.
+          unverified++;
+        }
+      }
+      v=await this.store.get();
       for (const queued of v.pending) {
         if (this.stopped) return;
         if (
@@ -238,6 +263,9 @@ export class SyncEngine {
         if (this.stopped) return;
         const result = await this.remote.commit(record);
         if (result.conflict) {
+          if(await this.acceptIdentical(operation,result.record,record)){
+            confirmed++;v=await this.store.get();continue;
+          }
           await this.store.conflict(
             operation,
             await this.conflictRecord(result.record),
@@ -268,7 +296,7 @@ export class SyncEngine {
             : "synced",
         rejected?`${rejected} operación(es) rechazada(s) conservada(s) en la copia de recuperación. Las demás operaciones válidas continúan sincronizándose.`:retained
           ? `${retained} cambio(s) retenido(s) por permisos actuales. No se eliminaron ni se enviaron; los demás registros autorizados se procesaron.`
-          : "",
+          : unverified?`${unverified} conflicto(s) no pudieron verificarse con sus originales. Ambas versiones y los cambios pendientes se conservan para revisión.`:confirmed?`${confirmed} operación(es) ya estaban guardadas de forma idéntica en CAPO. Se verificaron sus originales y se conservaron las copias locales, sin sobrescribir datos.`:"",
       );
     } catch (e) {
       if (!this.stopped) {
@@ -289,6 +317,17 @@ export class SyncEngine {
   }
   async conflictRecord(record) {
     return record && this.remote.hydrate ? this.remote.hydrate(record) : record;
+  }
+  async acceptIdentical(operation, remote, wire) {
+    if(!remote || keyOf(operation)!==keyOf(remote) ||
+      (operation.branch_id??null)!==(remote.branch_id??null) ||
+      !!operation.deleted!==!!remote.deleted)return false;
+    const record=wire||(await mediaWire(operation)).record;
+    if(!equal(record.payload,remote.payload))return false;
+    // No commit, no merge and no overwritten fields. Hydration verifies that
+    // the remote originals exist and match their immutable hashes and sizes.
+    const verified=await this.conflictRecord(remote);
+    return this.store.accept(operation,verified,{equivalent:true});
   }
   start() {
     this.unsubscribe = this.remote.subscribe(() => this.run());
