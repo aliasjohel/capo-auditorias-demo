@@ -265,16 +265,11 @@ export async function pdfDefinition(audits, { logoData } = {}) {
       content.push({stack:[
         paragraph(`Firma del auditor · ${sectorSignature.sectorName}`,{bold:true,fontSize:11}),
         {image:await addImage(sectorSignature.data),fit:[200,55],margin:[0,2,0,4]},
-        paragraph(`${sectorSignature.name} · ${dateTime(sectorSignature.signedAt)}`),
-        paragraph('Firma manuscrita de este sector y esta visita. No es una firma digital certificada.',{fontSize:9,color:MUTED})
+        paragraph(`${sectorSignature.name} · ${dateTime(sectorSignature.signedAt)}`)
       ],unbreakable:true,margin:[0,6,0,6]});
     }
     const sig = [
       paragraph("Firma del encargado", { bold: true, fontSize: 11 }),
-      paragraph(
-        "Firma electrónica manuscrita, opcional; no es una firma digital certificada.",
-        { fontSize: 9, color: MUTED },
-      ),
     ];
     if (a.managerSignature) {
       sig.push({

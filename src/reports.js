@@ -104,7 +104,7 @@ export function selectReport(
 }
 export function signatureHTML(a) {
   const sig = a.managerSignature;
-  return `<section class="manager-conformity"><h3>Firma del encargado</h3><p class="muted">Firma electrónica manuscrita, opcional; no es una firma digital certificada.</p>${sig ? `<img class="signature-image" src="${sig.data}" alt="Firma manuscrita del encargado"><p>${esc(sig.name)} · ${esc(new Date(sig.signedAt).toLocaleString("es-AR", { hour12: false }))}</p>${a.reportAudience === "sector" || a.reportSectorId ? '<p class="muted">Firma registrada para la visita completa. Este informe es un extracto por sector.</p>' : ""}` : `<div class="paper-signature">Firma: __________________________<br>Aclaración: ${esc(a.responsible) || "__________________________"}</div><p class="muted">Sin firma registrada. Espacio disponible para firma en papel.</p>`}</section>`;
+  return `<section class="manager-conformity"><h3>Firma del encargado</h3>${sig ? `<img class="signature-image" src="${sig.data}" alt="Firma del encargado"><p>${esc(sig.name)} · ${esc(new Date(sig.signedAt).toLocaleString("es-AR", { hour12: false }))}</p>${a.reportAudience === "sector" || a.reportSectorId ? '<p class="muted">Firma registrada para la visita completa. Este informe es un extracto por sector.</p>' : ""}` : `<div class="paper-signature">Firma: __________________________<br>Aclaración: ${esc(a.responsible) || "__________________________"}</div><p class="muted">Sin firma registrada. Espacio disponible para firma en papel.</p>`}</section>`;
 }
 export function managerHTML(a) {
   return `${a.visitNotesOmitted ? '<p class="muted">Las observaciones comunes a toda la visita se omitieron de este extracto.</p>' : `<section class="manager-feedback"><h3>Observaciones y sugerencias del encargado</h3><p>${esc(a.managerFeedback) || "Sin observaciones registradas"}</p></section>`}${signatureHTML(a)}`;
@@ -132,7 +132,7 @@ export function videoEvidenceHTML(a, i, { editable = false, names } = {}) {
     .join("");
 }
 export function sectorSignatureHTML(sig) {
-  return `<section class="sector-auditor-signature" data-signature-sector="${esc(sig.sectorId)}"><h3>Firma del auditor · ${esc(sig.sectorName)}</h3><img class="signature-image" src="${esc(sig.data)}" alt="Firma del auditor de ${esc(sig.sectorName)}"><p>${esc(sig.name)} · ${esc(new Date(sig.signedAt).toLocaleString('es-AR',{hour12:false}))}</p><p class="muted">Firma manuscrita de este sector y esta visita. No es una firma digital certificada.</p></section>`;
+  return `<section class="sector-auditor-signature" data-signature-sector="${esc(sig.sectorId)}"><h3>Firma del auditor · ${esc(sig.sectorName)}</h3><img class="signature-image" src="${esc(sig.data)}" alt="Firma del auditor de ${esc(sig.sectorName)}"><p>${esc(sig.name)} · ${esc(new Date(sig.signedAt).toLocaleString('es-AR',{hour12:false}))}</p></section>`;
 }
 export function reportHTML(audits,{resolution=()=>''}={}) {
   if (!audits.length)

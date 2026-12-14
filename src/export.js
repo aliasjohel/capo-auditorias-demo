@@ -184,7 +184,7 @@ export async function workbook(audits, { data: context } = {}) {
       "Firma del auditor por sector": sectorSignature ? `Firma de ${sectorSignature.sectorName}` : "",
       "Fecha y hora de firma": localDateTime(a.managerSignature?.signedAt),
       "Firma del encargado": a.managerSignature
-        ? "Firma manuscrita de la visita completa"
+        ? "Firma del encargado"
         : "Sin firma registrada · disponible en papel",
       "Videos adjuntos": (i.videos || [])
         .map(

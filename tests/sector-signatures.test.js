@@ -120,6 +120,8 @@ test("informes individuales y generales conservan dos firmas; extractos no filtr
   const { d, a, sign } = fixture();
   sign(0, "Auditor Caja");
   sign(1, "Auditor Salón");
+  a.managerSignature={name:'Encargado sintético',signedAt:'2026-12-14T12:00:00Z',data:png};
+  const original=JSON.stringify(d);
   const all = selectReport(d, {}, { auditId: a.id });
   assert.equal(all[0].sectorSignatures.length, 2);
   assert.equal(
@@ -133,13 +135,20 @@ test("informes individuales y generales conservan dos firmas; extractos no filtr
   );
   assert.equal(sector[0].sectorSignatures.length, 1);
   assert.ok(!reportHTML(sector).includes("Auditor Salón"));
+  assert.ok(!/manuscrita|certificada/i.test(reportHTML(all)));
+  assert.ok(reportHTML(all).includes('alt="Firma del encargado"'));
   const wb = await workbook(all);
   assert.equal(wb.worksheets.length, 1);
   assert.equal(wb.worksheets[0].rowCount, 3);
-  assert.equal(wb.worksheets[0].getImages().length, 2);
+  assert.equal(wb.worksheets[0].getImages().length, 4);
+  assert.equal(wb.worksheets[0].getRow(2).getCell('Firma del encargado').value,'Firma del encargado');
+  for(const image of wb.worksheets[0].getImages())assert.equal(wb.getImage(image.imageId).base64,png);
   const pdf = JSON.stringify(await pdfDefinition(all));
   assert.ok(pdf.includes("Auditor Caja"));
   assert.ok(pdf.includes("Auditor Salón"));
+  assert.ok(pdf.includes('Firma del auditor · Caja'));
+  assert.ok(pdf.includes('Firma del encargado'));
+  assert.ok(!/manuscrita|certificada/i.test(pdf));
   assert.ok(
     !JSON.stringify(await pdfDefinition(sector)).includes("Auditor Salón"),
   );
@@ -147,6 +156,7 @@ test("informes individuales y generales conservan dos firmas; extractos no filtr
   empty.items = [];
   const emptyWb = await workbook([empty]);
   assert.equal(emptyWb.worksheets[0].getImages().length, 2);
+  assert.equal(JSON.stringify(d),original,'HTML, Excel y PDF no modifican firmas ni datos originales');
 });
 test("resolución se muestra en el propio control sin copiar nombres o crear registros", () => {
   const { d, a } = fixture();
