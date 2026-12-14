@@ -1,3 +1,4 @@
+import { APP_NAME } from './branding.js';
 import {
   STATES,
   RELATIONS,
@@ -40,7 +41,8 @@ export async function excelImage(data) {
 export async function workbook(audits, { data: context } = {}) {
   const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
-  wb.creator = "CAPO Auditorías DEMO";
+  wb.creator = APP_NAME;
+  wb.title = APP_NAME;
   const ws = wb.addWorksheet("Controles");
   const records = audits.flatMap((a) =>
     interventionItems(a.items).map((i) => ({ a, i })),
@@ -290,7 +292,7 @@ export function download(blob, name) {
 }
 export async function exportExcel(audits, share = false, data) {
   const blob = await excelBlob(audits, { data }),
-    name = `CAPO-auditorias-${new Date().toISOString().slice(0, 10)}.xlsx`,
+    name = `${APP_NAME} - ${new Date().toISOString().slice(0, 10)}.xlsx`,
     file = new File([blob], name, { type: blob.type });
   return shareFiles(
     [
@@ -305,7 +307,7 @@ export async function exportExcel(audits, share = false, data) {
 export async function shareFiles(files, share = true) {
   if (share && navigator.canShare?.({ files })) {
     try {
-      await navigator.share({ files, title: "Informe CAPO" });
+      await navigator.share({ files, title: APP_NAME });
       return "shared";
     } catch (e) {
       if (e.name === "AbortError") throw e;
@@ -320,14 +322,14 @@ export async function shareFiles(files, share = true) {
   for (const file of files) zip.file(file.name, await file.arrayBuffer());
   zip.file(
     "LEER.txt",
-    "CAPO DEMO · Informe y videos originales adjuntos.\nLos nombres de video coinciden con las referencias del informe.\nNo se requieren enlaces locales ni conexión para abrir los archivos.\n\n" +
+    `${APP_NAME} · Informe y videos originales adjuntos.\nLos nombres de video coinciden con las referencias del informe.\nNo se requieren enlaces locales ni conexión para abrir los archivos.\n\n` +
       files.map((f) => f.name).join("\n"),
   );
   const blob = await zip.generateAsync({
     type: "blob",
     compression: "DEFLATE",
   });
-  download(blob, "CAPO-informe-y-videos.zip");
+  download(blob, `${APP_NAME} - Informe y videos.zip`);
   return "zip";
 }
 export async function exportVideos(audits, share = false) {
@@ -342,7 +344,7 @@ export async function sharePDF(file, audits) {
     throw Error("Seleccioná el PDF guardado de este informe.");
   return shareFiles(
     [
-      new File([file], "CAPO-informe.pdf", { type: "application/pdf" }),
+      new File([file], `${APP_NAME} - Informe.pdf`, { type: "application/pdf" }),
       ...selectedVideos(audits).map(
         (e) => new File([videoBlob(e.video)], e.name, { type: e.video.type }),
       ),

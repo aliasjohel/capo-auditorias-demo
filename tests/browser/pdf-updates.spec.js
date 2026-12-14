@@ -142,7 +142,7 @@ test("PDF directo con logo, fotos y firma; respaldo de impresión sin URL con en
   const download = p.waitForEvent("download");
   await p.getByRole("button", { name: "Descargar PDF", exact: true }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^CAPO-informe-.*\.pdf$/);
+  expect(file.suggestedFilename()).toMatch(/^CAPO Auditorías - Informe - .*\.pdf$/);
   await file.saveAs(info.outputPath("CAPO-PDF-sin-url.pdf"));
   expect((await readFile(await file.path())).subarray(0, 4).toString()).toBe(
     "%PDF",
@@ -216,6 +216,8 @@ test("Buscar actualizaciones comprueba manifiesto en red, iconos e identidad sin
   });
   expect(manifest.source).toBe("network");
   expect(manifest.manifest.id).toBe("/capo-auditorias-demo/");
+  expect(manifest.manifest.name).toBe("CAPO Auditorías");
+  expect(manifest.manifest.short_name).toBe("CAPO Auditorías");
   expect(manifest.manifest.icons[0].src).toContain("demo4-4d0f2e06");
   await p.getByText("Actualizar el icono en Android", { exact: true }).click();
   await expect(p.locator(".icon-help")).toContainText(

@@ -1,8 +1,8 @@
 {
   "id": "/capo-auditorias-demo/",
-  "name": "CAPO Auditorías DEMO",
-  "short_name": "CAPO DEMO",
-  "description": "Versión de demostración con checklist ficticio y datos locales. Sin sincronización remota.",
+  "name": "CAPO Auditorías",
+  "short_name": "CAPO Auditorías",
+  "description": "Gestión de auditorías, controles e informes.",
   "lang": "es-AR",
   "start_url": "./",
   "scope": "./",

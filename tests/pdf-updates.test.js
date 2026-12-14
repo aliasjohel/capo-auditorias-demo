@@ -39,7 +39,10 @@ test("PDF sin origen de aplicación, enlaces ni IDs; conserva texto y usa metada
     "blob:",
   ])
     assert.ok(!JSON.stringify(def).includes(forbidden));
-  assert.equal(def.info.author, "CAPO");
+  assert.equal(def.info.author, "CAPO Auditorías");
+  assert.equal(def.info.title, "CAPO Auditorías");
+  assert.equal(def.info.creator, "CAPO Auditorías");
+  assert.doesNotMatch(JSON.stringify(def.content)+def.footer(1,3).text,/CAPO[^"\n]*DEMO/i);
   assert.match(def.footer(1, 3).text, /Página 1 de 3/);
   assert.equal(JSON.stringify(a), before);
   assert.match(

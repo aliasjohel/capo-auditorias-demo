@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC14, 14/12/2026:** [Nombre público CAPO Auditorías en la aplicación, instalación e informes](NOMBRE-PUBLICO-RC14.md). Sin «Demo» ni canal técnico en el nombre visible. Versión y condición de candidata conservadas como metadatos internos; enlace, identidad instalada, iconos y datos sin cambios.
+
 **RC13, 14/12/2026:** [Leyendas simples en firmas, historial, informes, impresión, PDF y Excel](LEYENDAS-FIRMAS-RC13.md). Aclaración sobre Firma electrónica centralizada en Información sobre firmas. Cambio de presentación, sin alterar firmas existentes, seguridad o sincronización.
 
 **RC12, 14/12/2026:** [Diagnóstico del archivo de recuperación y resolución segura de la eliminación pendiente](INCIDENTE-SIRIA-RC12.md). Conflicto real: la cuenta Administrador tenía una solicitud de eliminar el borrador en revisión 1, mientras otra cuenta completó la auditoría en revisión 52. Recuperación comprobada localmente con sus 12 fotos y firma; elegir la versión compartida cancela esa solicitud sin escribir en el servidor. La pantalla identifica claramente las eliminaciones y guarda una copia reciente antes de resolver.

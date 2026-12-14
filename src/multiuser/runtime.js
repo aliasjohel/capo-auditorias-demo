@@ -1,3 +1,4 @@
+import { APP_NAME } from '../branding.js';
 import {catalogRetirement} from './catalog.js';
 import {assertReportVisible} from '../archive-visibility.js';
 import {
@@ -53,7 +54,7 @@ export async function enterWorkspace() {
   };
   if (!config.publishableKey) {
     root.innerHTML =
-      '<main class="card padded auth-card"><h1>CAPO Auditorías · 2.0 candidata</h1><p>Configuración de acceso pendiente. La versión multiusuario todavía no está habilitada.</p><p>Los datos de la DEMO se conservan separados. No se envía información al servidor.</p></main>';
+      '<main class="card padded auth-card"><h1>CAPO Auditorías</h1><p>Configuración de acceso pendiente. La versión multiusuario todavía no está habilitada.</p><p>Los datos de la versión local se conservan separados. No se envía información al servidor.</p></main>';
     await new Promise(() => {});
   }
   let workspaceUser=null,sessionChanged=null;
@@ -103,7 +104,7 @@ export async function enterWorkspace() {
   let current = session;
   if (!current)
     current = await new Promise((resolve) => {
-      root.innerHTML = `<main class="card padded auth-card"><img width="80" src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="CAPO"><h1>CAPO Auditorías · 2.0 candidata</h1><p>Acceso exclusivo para cuentas autorizadas.</p><form id="capo-login"><label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password"></label><button class="primary" type="submit">Iniciar sesión</button><p class="password-help">Si olvidaste tu contraseña, contactá al administrador</p><p role="status" id="auth-status"></p></form></main>`;
+      root.innerHTML = `<main class="card padded auth-card"><img width="80" src="${import.meta.env.BASE_URL}capo-icon-192-demo4-4d0f2e06.png" alt="CAPO"><h1>CAPO Auditorías</h1><p>Acceso exclusivo para cuentas autorizadas.</p><form id="capo-login"><label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password"></label><button class="primary" type="submit">Iniciar sesión</button><p class="password-help">Si olvidaste tu contraseña, contactá al administrador</p><p role="status" id="auth-status"></p></form></main>`;
       const form = document.getElementById("capo-login"),
         status = document.getElementById("auth-status");
       status.textContent = linkNotice;
@@ -451,7 +452,7 @@ export async function enterWorkspace() {
   async function migrate() {
     const d = dialog(
       "Migración controlada",
-      `<p>No se carga automáticamente la DEMO. Seleccioná un respaldo autorizado y después cada registro. No se reemplazan identificadores existentes.</p><input type="file" accept="application/json" id="capo-migration-file"><div id="capo-migration-preview"></div>`,
+      `<p>No se cargan automáticamente datos locales. Seleccioná un respaldo autorizado y después cada registro. No se reemplazan identificadores existentes.</p><input type="file" accept="application/json" id="capo-migration-file"><div id="capo-migration-preview"></div>`,
     );
     d.querySelector("input").onchange = async (e) => {
       try {
@@ -677,11 +678,12 @@ export async function enterWorkspace() {
       const banner = document.querySelector(".demo-banner");
       if (banner)
         banner.textContent =
-          "CAPO 2.0 · Candidata para aceptación · Acceso autorizado · No importar datos de prueba a producción.";
+          "CAPO Auditorías · Acceso exclusivo para personal autorizado.";
       const foot = document.querySelector("footer span");
       if (foot)
         foot.textContent =
-          `CAPO ${CANDIDATE_RELEASE} · Candidata · Guardado local por cuenta y sincronización autorizada`;
+          `${APP_NAME} · Guardado local por cuenta y sincronización autorizada`;
+      if(foot){foot.dataset.release=CANDIDATE_RELEASE;foot.dataset.candidate='true';}
       const profile = document.querySelector(".profile");
       if (profile)
         profile.innerHTML = `<div>${esc(store.profile.display_name)}<small>${esc({admin:'Administrador',auditor:'Auditor',direction:'Dirección'}[store.profile.role])}${store.profile.role !== 'admin' ? ' · Configuración: solo Administrador' : ''}</small></div>`;
@@ -716,7 +718,7 @@ export async function enterWorkspace() {
       if (videoSize) {
         videoSize.max = "20";
         videoSize.title =
-          "Candidata: máximo remoto de 20 MB por evidencia, sin contratar espacio adicional.";
+          "Máximo de 20 MB por evidencia, sin contratar espacio adicional.";
       }
       if (document.getElementById("update-status")) {
         for (const p of document.querySelectorAll("#main p"))

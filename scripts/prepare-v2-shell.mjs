@@ -1,15 +1,16 @@
-// Candidate metadata only. Public DEMO sources, icon bytes and installed id stay unchanged.
+// Public product name is independent of the internal release/channel identity.
 import {readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {CANDIDATE_RELEASE} from '../src/multiuser/release.js';
+import {APP_NAME,APP_DESCRIPTION} from '../src/branding.js';
 export function candidateManifest(original) {
-  return {...original,id:'/capo-auditorias-candidata/',name:'CAPO Auditorías 2.0 · Aceptación',short_name:'CAPO 2.0',
-    description:'Candidata multiusuario de aceptación. Sincronización con CAPO y datos sintéticos de prueba.'};
+  return {...original,id:'/capo-auditorias-candidata/',name:APP_NAME,short_name:APP_NAME,
+    description:APP_DESCRIPTION};
 }
 export function candidateHtml(html) {
-  return html.replace('<title>CAPO · Auditorías DEMO</title>','<title>CAPO · Auditorías 2.0 · Aceptación</title>')
-    .replace('CAPO Auditorías DEMO · Datos locales y checklist ficticio','CAPO Auditorías 2.0 · Candidata de aceptación con sincronización autorizada');
+  return html.replace(/<title>[^<]*<\/title>/,`<title>${APP_NAME}</title>`)
+    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/,`$1${APP_DESCRIPTION}$2`);
 }
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const manifest=JSON.parse(await readFile('dist-v2/manifest.webmanifest','utf8'));

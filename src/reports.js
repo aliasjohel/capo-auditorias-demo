@@ -1,4 +1,5 @@
 import {historyView} from './archive-visibility.js';
+import { APP_NAME } from './branding.js';
 import {
   counts,
   STATES,
@@ -144,7 +145,7 @@ export function reportHTML(audits,{resolution=()=>''}={}) {
     .map((source) => {
       const a = { ...source, items: interventionItems(source.items) };
       return `<article class="report-audit">
-      <div class="report-title"><img class="report-logo" src="./capo-icon-192-demo4-4d0f2e06.png" alt="CAPO"><span class="eyebrow">CAPO AUDITORÍAS · DEMO</span>
+      <div class="report-title"><img class="report-logo" src="./capo-icon-192-demo4-4d0f2e06.png" alt="CAPO"><span class="eyebrow">${APP_NAME}</span>
       <h2>${esc(a.reportScope || "Dirección · controles con intervención")}</h2>
       ${a.status !== "completed" ? '<strong class="provisional-label">BORRADOR · INFORME PROVISIONAL</strong>' : ""}
       <h3>${esc(a.branch.name)}</h3></div>

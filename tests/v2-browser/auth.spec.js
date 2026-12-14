@@ -369,7 +369,7 @@ test("acceso privado, recuperación, sesión persistente y separación de la DEM
   const m = await mock(context);
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: /2.0 candidata/ }),
+    page.getByRole("heading", { name: "CAPO Auditorías", exact: true }),
   ).toBeVisible();
   await page.getByLabel("Correo electrónico").fill("synthetic@example.test");
   await expect(page.getByText('Si olvidaste tu contraseña, contactá al administrador',{exact:true})).toBeVisible();

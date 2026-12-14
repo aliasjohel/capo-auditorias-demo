@@ -194,7 +194,7 @@ export class AccountStore {
           data.videoLimits.seconds > 300)
       )
         throw Error(
-          "En la candidata 2.0 configurá de 1 a 20 MB y de 1 a 300 segundos. Los originales existentes se conservan.",
+          "Configurá de 1 a 20 MB y de 1 a 300 segundos. Los originales existentes se conservan.",
         );
       const rejected=changes.filter(r=>!canWrite(this.profile,r)||(this.profile.role==='auditor'&&v.base[keyOf(r)]?.created_by&&v.base[keyOf(r)].created_by!==this.user));
       if(rejected.length)throw Object.assign(Error('No tenés permiso para modificar estos datos.'),{code:'CAPO_FORBIDDEN',rejected:rejected.map(operation=>({operation,record:current.get(keyOf(operation))||null}))});

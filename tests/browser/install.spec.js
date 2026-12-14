@@ -8,14 +8,16 @@ for(const mobile of [false,true]) {
     try {
     const page=context.pages()[0];
     await page.goto('http://127.0.0.1:4173/');
-    await expect(page.locator('.demo-banner')).toContainText('VERSIÓN DE DEMOSTRACIÓN');
+    await expect(page.locator('.demo-banner')).toContainText('ENTORNO DE PRUEBA');
     await page.evaluate(()=>navigator.serviceWorker.ready);
     const manifest=await page.evaluate(async()=>{
       const u=new URL(document.querySelector('link[rel=manifest]').href);
       const m=await (await fetch(u)).json();
       return {m,url:u.href};
     });
-    expect(manifest.m.name).toBe('CAPO Auditorías DEMO');
+    expect(manifest.m.name).toBe('CAPO Auditorías');
+    expect(manifest.m.short_name).toBe('CAPO Auditorías');
+    await expect(page).toHaveTitle('CAPO Auditorías');
     expect(manifest.m.display).toBe('standalone');
     for(const icon of manifest.m.icons) expect((await context.request.get(new URL(icon.src,manifest.url).href)).ok()).toBe(true);
     const session=await context.newCDPSession(page);

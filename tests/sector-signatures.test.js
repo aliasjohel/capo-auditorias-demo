@@ -138,6 +138,10 @@ test("informes individuales y generales conservan dos firmas; extractos no filtr
   assert.ok(!/manuscrita|certificada/i.test(reportHTML(all)));
   assert.ok(reportHTML(all).includes('alt="Firma del encargado"'));
   const wb = await workbook(all);
+  assert.equal(wb.creator,"CAPO Auditorías");
+  assert.equal(wb.title,"CAPO Auditorías");
+  assert.ok(!/>[^<>]*CAPO[^<>]*DEMO/i.test(reportHTML(all)));
+  assert.ok(reportHTML(all).includes('class="eyebrow">CAPO Auditorías</span>'));
   assert.equal(wb.worksheets.length, 1);
   assert.equal(wb.worksheets[0].rowCount, 3);
   assert.equal(wb.worksheets[0].getImages().length, 4);

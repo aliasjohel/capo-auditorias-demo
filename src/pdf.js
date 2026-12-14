@@ -1,3 +1,4 @@
+import { APP_NAME } from './branding.js';
 import {
   STATES,
   RELATIONS,
@@ -64,7 +65,7 @@ export async function pdfDefinition(audits, { logoData } = {}) {
         {
           width: "*",
           stack: [
-            paragraph("CAPO AUDITORÍAS · DEMO", {
+            paragraph(APP_NAME, {
               color: RED,
               bold: true,
               fontSize: 11,
@@ -316,15 +317,15 @@ export async function pdfDefinition(audits, { logoData } = {}) {
       lineHeight: 1.15,
     },
     info: {
-      title: "Informe CAPO Auditorías",
-      author: "CAPO",
+      title: APP_NAME,
+      author: APP_NAME,
       subject: "Informe de controles",
-      creator: "CAPO Auditorías",
+      creator: APP_NAME,
     },
     images,
     content,
     footer: (page, total) => ({
-      text: `CAPO Auditorías · DEMO     |     Página ${page} de ${total}`,
+      text: `${APP_NAME}     |     Página ${page} de ${total}`,
       fontSize: 8,
       color: MUTED,
       alignment: "center",

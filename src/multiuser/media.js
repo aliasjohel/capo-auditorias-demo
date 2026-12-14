@@ -25,7 +25,7 @@ export async function mediaWire(record) {
         throw Error("Formato de evidencia no admitido.");
       if (blob.size > 20 * 1024 * 1024)
         throw Error(
-          "La candidata limita el envío remoto a 20 MB por evidencia. El original local se conserva.",
+          "El envío remoto está limitado a 20 MB por evidencia. El original local se conserva.",
         );
       const hash = await sha256(await blob.arrayBuffer()),
         path = `${record.id}/${hash}`;

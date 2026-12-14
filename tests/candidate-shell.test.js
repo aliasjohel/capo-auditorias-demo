@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {candidateManifest,candidateHtml} from '../scripts/prepare-v2-shell.mjs';
 import {validateManifest} from '../src/updates.js';
-test('candidata Android tiene identidad propia y conserva alcance, iconos y fuente DEMO',async()=>{
+test('nombre público único e identidad Android estable, con alcance e iconos conservados',async()=>{
   const original=JSON.parse(await readFile('public/manifest.webmanifest','utf8'));
   const snapshot=structuredClone(original),candidate=candidateManifest(original);
-  assert.equal(candidate.name,'CAPO Auditorías 2.0 · Aceptación');
+  assert.equal(candidate.name,'CAPO Auditorías');
+  assert.equal(candidate.short_name,'CAPO Auditorías');
   assert.equal(candidate.id,'/capo-auditorias-candidata/');
   assert.notEqual(candidate.id,original.id);
   for(const key of ['scope','start_url','icons','display','theme_color'])assert.deepEqual(candidate[key],original[key]);
@@ -15,7 +16,7 @@ test('candidata Android tiene identidad propia y conserva alcance, iconos y fuen
   assert.throws(()=>validateManifest(candidate,'http://127.0.0.1:4174/manifest.webmanifest'),/identidad/);
   const html=await readFile('index.html','utf8');
   const rewritten=candidateHtml(html);
-  assert.match(rewritten,/<title>CAPO · Auditorías 2\.0 · Aceptación<\/title>/);
+  assert.match(rewritten,/<title>CAPO Auditorías<\/title>/);
   assert.equal((rewritten.match(/rel="manifest"/g)||[]).length,1);
-  assert.match(html,/<title>CAPO · Auditorías DEMO<\/title>/);
+  assert.match(html,/<title>CAPO Auditorías<\/title>/);
 });
