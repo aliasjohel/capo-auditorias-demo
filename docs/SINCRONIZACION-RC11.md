@@ -33,6 +33,8 @@ La nueva prueba detectó un defecto del simulador de Storage: guardaba el cuerpo
 - 34 pruebas de regresión de la aplicación anterior: checklist, importación, medios, firmas táctiles, historial, informes, Excel, instalación y actualización.
 - Las pruebas de escritura usan simuladores locales y PGlite; no crean personal, catálogos, auditorías ni evidencias ficticias en el proyecto compartido.
 
+Publicada en [el mismo enlace HTTPS](https://aliasjohel.github.io/capo-auditorias-candidata/), commit de distribución `9b70ff5fa9e3181b28f400630cda1eb18c65aa30`. Los 29 archivos publicados coinciden mediante SHA-256 con `dist-v2`. La sesión administrativa técnica existente comprobó las pantallas publicadas a 393 y 1280 píxeles emulados, con operaciones de negocio bloqueadas en la prueba: navegación, filtros, catálogos, personal, cuenta y cierre de sesión correctos. No se crearon fixtures compartidos. SMTP continúa pendiente.
+
 La comprobación de la cola concreta y la prueba final en la computadora de Alejandro requieren su copia de recuperación. Android físico no se sustituye por la emulación.
 
 ## Procedimiento inmediato
