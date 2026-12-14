@@ -2,6 +2,8 @@
 
 14/12/2026. Publicación candidata; no versión definitiva.
 
+**Actualización posterior:** se recibió y validó la copia local. El [diagnóstico y la recuperación comprobada están en RC12](INCIDENTE-SIRIA-RC12.md): había una solicitud de eliminación del borrador, no un guardado nuevo. Las referencias a la copia pendiente en este informe describen el estado al publicar RC11.
+
 ## Incidente y alcance comprobado
 
 La auditoría SIRIA del 14/12 iniciada a las 09:51 está guardada como finalizada en Supabase, revisión 52. Los recibos muestran 52 revisiones del mismo autor, incluida la finalización y dos cambios posteriores de Resolución. Sus 12 fotografías y la firma del encargado tienen referencias a 13 objetos presentes, con tamaños concordantes. Esta comprobación de metadatos no prueba por sí sola la integridad de todos los bytes ni que la computadora no tenga cambios adicionales.

@@ -25,6 +25,7 @@ import { validateRecovery } from "./recovery.js";
 import { CANDIDATE_RELEASE } from './release.js';
 import {mountUsers} from './users.js';
 import {settleAccount} from './account.js';
+import {conflictPresentation} from './conflicts.js';
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -387,9 +388,10 @@ export async function enterWorkspace() {
   }
   async function showConflicts() {
     const value = await store.get(),
+      presentations = new Map(value.conflicts.map(c=>[c.operation.operation_id,conflictPresentation(c,store.profile,store.user)])),
       d = dialog(
         "Conflictos de edición",
-        `<p>Descargá primero una copia de ambas versiones. Elegir una versión es una decisión explícita; las dos también se guardan en el archivo de recuperación local.</p>${value.resolutions?.some(r=>r.choice==='rejected')?`<section class="card padded"><h3>Operaciones rechazadas</h3><p>Se separaron de la cola para permitir continuar con los cambios válidos. Sus originales y motivos siguen en la copia de recuperación.</p>${value.resolutions.filter(r=>r.choice==='rejected').map(r=>`<p>${esc(r.reason||'Permiso rechazado')}</p>`).join('')}<button id="rejected-recovery" class="secondary">Abrir recuperación</button></section>`:''}${value.conflicts.map((c) => `<article class="card padded"><p>${esc(c.operation.payload.branch?.name || c.operation.kind)} · ${esc(c.at)}</p><button data-copy="${c.operation.operation_id}">Descargar ambas versiones</button> <button data-choice="local" data-op="${c.operation.operation_id}">Conservar mi versión</button> <button data-choice="remote" data-op="${c.operation.operation_id}">Conservar versión compartida</button></article>`).join("") || "<p>No hay conflictos pendientes.</p>"}`,
+        `<p>Descargá primero una copia de ambas versiones. Elegir una versión es una decisión explícita; las dos también se guardan en el archivo de recuperación local.</p>${value.resolutions?.some(r=>r.choice==='rejected')?`<section class="card padded"><h3>Operaciones rechazadas</h3><p>Se separaron de la cola para permitir continuar con los cambios válidos. Sus originales y motivos siguen en la copia de recuperación.</p>${value.resolutions.filter(r=>r.choice==='rejected').map(r=>`<p>${esc(r.reason||'Permiso rechazado')}</p>`).join('')}<button id="rejected-recovery" class="secondary">Abrir recuperación</button></section>`:''}${value.conflicts.map(c=>{const p=presentations.get(c.operation.operation_id);return `<article class="card padded"><h3>${esc(p.title)}</h3><p>${esc(p.local)}</p><p>${esc(p.shared)}</p>${p.explanation?`<p>${esc(p.explanation)}</p>`:""}<p>${esc(c.at)}</p><button data-copy="${c.operation.operation_id}">Descargar ambas versiones</button> ${p.allowLocal?`<button data-choice="local" data-op="${c.operation.operation_id}">${esc(p.localLabel)}</button>`:""} <button data-choice="remote" data-op="${c.operation.operation_id}">Conservar versión compartida</button></article>`;}).join("") || "<p>No hay conflictos pendientes.</p>"}`,
       );
     d.querySelector('#rejected-recovery')?.addEventListener('click',showRecovery);
     d.querySelectorAll("[data-copy]").forEach(
@@ -416,11 +418,14 @@ export async function enterWorkspace() {
         (b.onclick = async () => {
           if (
             !confirm(
-              "¿Confirmás la versión que querés conservar? Conservá antes el respaldo de ambas.",
+              presentations.get(b.dataset.op).confirmation(b.dataset.choice),
             )
           )
             return;
           await hooks.flush?.();
+          // Keep a fresh complete copy, including any later queued edits,
+          // before the explicit choice changes this account's local queue.
+          await recoveryDownload();
           await engine.stop();
           await store.resolve(b.dataset.op, b.dataset.choice);
           location.reload();

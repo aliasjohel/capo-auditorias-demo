@@ -3,6 +3,30 @@ import {mock,login,user} from './layout-fixture.js';
 import {cleanData,recordsOf} from '../../src/multiuser/model.js';
 import {createAudit} from '../../src/domain.js';
 
+for(const width of [393,1440])test(`eliminación pendiente del borrador frente a finalización de otro usuario ${width}px: elegir compartida conserva originales sin escribir`,async({page,context})=>{
+  await page.setViewportSize({width,height:900});
+  const m=await mock(context,'admin'),d=cleanData(),branch=crypto.randomUUID(),sector=crypto.randomUUID();
+  d.branches=[{id:branch,name:'Sucursal sintética local',active:true}];d.sectors=[{id:sector,name:'Caja',active:true}];d.controls=[{id:crypto.randomUUID(),name:'Control',sectorId:sector,branchIds:[],active:true}];
+  const audit=createAudit(d,{branchId:branch,date:'2026-12-14',startTime:'09:51',auditor:'Otra cuenta de Auditor',responsible:'Encargado',general:'Inicial'});d.audits=[audit];
+  const original=recordsOf(d).map(r=>({...r,revision:1,created_by:'20000000-0000-4000-8000-000000000002'})),rows=structuredClone(original),saved=rows.find(r=>r.kind==='audit');
+  saved.revision=52;saved.payload.status='completed';saved.payload.endTime='11:44';saved.payload.finishedAt='2026-12-14T14:44:00Z';saved.payload.items[0].status='observed';saved.payload.items[0].observation='Observación de otra cuenta conservada';
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZxkAAAAASUVORK5CYII=';
+  saved.payload.items[0].photos=[{id:crypto.randomUUID(),data:png}];saved.payload.managerSignature={name:'Encargado',data:png,signedAt:'2026-12-14T14:43:00Z'};m.records.push(...rows);
+  let commits=0;page.on('request',r=>{if(r.url().endsWith('/rpc/capo_commit'))commits++;});
+  await page.goto('/');await page.evaluate(async({original,saved,user})=>{
+    const {AccountStore}=await import('/src/multiuser/local.js');const s=new AccountStore('pvbrrjaceohzievqhqjp',user,{active:true,role:'admin'});
+    await s.reconcile(original);const d=await s.read();d.audits=[];await s.write(d,d.token);const op=await s.claim((await s.get()).pending[0].operation_id);await s.conflict(op,saved);await s.reconcile(original.map(r=>r.kind==='audit'?saved:r));s.lock();
+  },{original,saved,user});await login(page);
+  await expect(page.locator('#capo-cloud summary')).toContainText('1 conflicto(s)');await page.locator('#capo-cloud summary').click();await page.getByRole('button',{name:'Revisar conflictos',exact:true}).click();
+  const dialog=page.getByRole('dialog');await expect(dialog).toContainText('Solicitud pendiente: eliminar auditoría. Basada en revisión 1.');await expect(dialog).toContainText('Versión compartida: Finalizada · revisión 52.');await expect(dialog).toContainText('Fotografías: 1');await expect(dialog).toContainText('firma del encargado: sí');await expect(dialog.getByRole('button',{name:'Mantener solicitud de eliminación',exact:true})).toBeVisible();
+  const confirmation=page.waitForEvent('dialog').then(async d=>{expect(d.message()).toContain('cancelar la solicitud local de eliminación');await d.accept();});
+  const download=page.waitForEvent('download');await dialog.getByRole('button',{name:'Conservar versión compartida',exact:true}).click();await confirmation;
+  const file=await download,stream=await file.createReadStream();let text='';for await(const part of stream)text+=part.toString();const backup=JSON.parse(text);expect(backup.workspace.pending[0].deleted).toBe(true);expect(backup.workspace.conflicts[0].remote.payload.managerSignature.data).toBe(png);
+  await expect(page.locator('#capo-cloud summary')).toContainText('Sincronizado · 0 pendiente(s)');expect(commits).toBe(0);expect(m.records.find(r=>r.id===audit.id)).toEqual(saved);
+  const recovered=await page.evaluate(async({user,id})=>{const {AccountStore}=await import('/src/multiuser/local.js');const s=new AccountStore('pvbrrjaceohzievqhqjp',user,{active:true,role:'admin'}),v=await s.get();s.lock();return {audit:v.data.audits.find(a=>a.id===id),resolutions:v.resolutions,conflicts:v.conflicts};},{user,id:audit.id});
+  expect(recovered.audit).toEqual(saved.payload);expect(recovered.conflicts).toHaveLength(0);expect(recovered.resolutions[0].operation.deleted).toBe(true);expect(recovered.resolutions[0].remote.payload).toEqual(saved.payload);
+});
+
 for(const role of ['admin','auditor'])for(const identical of [true,false])test(`Android ${role}: actualización conserva cola y ${identical?'verifica copias idénticas':'retiene diferencias reales'}`,async({page,context})=>{
   await page.setViewportSize({width:393,height:851});
   const m=await mock(context,role),d=cleanData(),branch=crypto.randomUUID(),sector=crypto.randomUUID();

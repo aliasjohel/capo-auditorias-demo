@@ -1,6 +1,8 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
-**RC11, 14/12/2026:** [Recibos tardíos, coordinación entre ventanas, recuperación conservadora y pruebas de firmas con mouse](SINCRONIZACION-RC11.md). La auditoría reportada está finalizada en Supabase; falta comparar la copia local de Alejandro para clasificar y resolver su operación concreta. No se sobrescribieron registros ni se repitieron migraciones.
+**RC12, 14/12/2026:** [Diagnóstico del archivo de recuperación y resolución segura de la eliminación pendiente](INCIDENTE-SIRIA-RC12.md). Conflicto real: la cuenta Administrador tenía una solicitud de eliminar el borrador en revisión 1, mientras otra cuenta completó la auditoría en revisión 52. Recuperación comprobada localmente con sus 12 fotos y firma; elegir la versión compartida cancela esa solicitud sin escribir en el servidor. La pantalla identifica claramente las eliminaciones y guarda una copia reciente antes de resolver.
+
+**RC11, 14/12/2026:** [Recibos tardíos, coordinación entre ventanas, recuperación conservadora y pruebas de firmas con mouse](SINCRONIZACION-RC11.md). Al publicarse estaba pendiente recibir la copia local; el diagnóstico posterior figura en RC12. No se sobrescribieron registros ni se repitieron migraciones.
 
 **RC10:** [Corrección de las causas de desbordamiento móvil y separación de pruebas/historial real en vistas, filtros e informes](MOVIL-Y-ARCHIVOS-RC10.md). Mantiene los originales y el checklist oficial. Agrega un alcance explícito para sucursales reales archivadas; los identificadores ficticios verificados quedan excluidos de las vistas habituales incluso con ese alcance.
 
