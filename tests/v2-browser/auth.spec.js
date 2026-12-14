@@ -137,6 +137,15 @@ async function mock(context, role = "admin", accountId=user, accountEmail="synth
       ];
     else if (url.pathname === "/rest/v1/capo_branch_access") value = branchAccess;
     else if (url.pathname === "/rest/v1/capo_records") value = records;
+    else if(url.pathname==='/rest/v1/rpc/capo_retire_catalog'){
+      if(role!=='admin')return route.fulfill({status:403,json:{message:'Administración requerida',code:'42501'}});
+      const b=req.postDataJSON(),r=records.find(r=>r.kind===b.kind&&r.id===b.id),drafts=records.filter(a=>a.kind==='audit'&&!a.deleted&&a.payload.status==='draft'&&(b.kind==='branch'?a.branch_id===b.id:a.payload.items.some(i=>b.kind==='sector'?i.sectorId===b.id:i.id===b.id))).length;
+      const preview={kind:r.kind,id:r.id,name:r.payload.name,revision:r.revision,draft_count:drafts};
+      if(b.expected_revision==null)value=preview;
+      else if(r.revision!==b.expected_revision)value={...preview,conflict:true};
+      else if(drafts!==b.acknowledged_drafts)value={...preview,requires_confirmation:true};
+      else {r.payload={...r.payload,active:false,deletedAt:new Date().toISOString()};r.revision++;value={record:r};}
+    }
     else if (url.pathname === "/rest/v1/rpc/capo_commit") {
       const body=req.postDataJSON(),old=records.find(r=>r.kind===body.kind&&r.id===body.id);
       if((old?.revision||0)!==body.expected_revision)value={conflict:true,record:old};
@@ -462,4 +471,32 @@ test("Dirección tiene navegación de lectura y no puede abrir configuración me
     page.getByRole("heading", { name: "Cada control cuenta." }),
   ).toBeVisible();
   await expect(page.locator("#capo-users")).toHaveCount(0);
+});
+
+for(const width of [1440,393])test(`catálogos ${width}px: búsqueda estados advertencia CAS y baja conserva históricos`,async({page,context})=>{
+ await page.setViewportSize({width,height:900});const m=await mock(context),d=cleanData(),branch=crypto.randomUUID(),sector=crypto.randomUUID(),control=crypto.randomUUID();d.branches=[{id:branch,name:'Sucursal Córdoba',code:'C01',active:true}];d.sectors=[{id:sector,name:'Salón',active:true,order:0}];d.controls=[{id:control,name:'Control local',sectorId:sector,branchIds:[],active:true,order:0}];d.audits=[createAudit(d,{branchId:branch,date:'2026-12-13',startTime:'10:00',auditor:'Histórico'})];m.records.push(...recordsOf(d).map(r=>({...r,revision:1,created_by:user})));const original=JSON.stringify(m.records.find(r=>r.kind==='audit'));
+ await page.goto('/');await login(page);if(width===393)await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ for(const [tab,name,term] of [['controls','Puntos de control','local'],['sectors','Sectores','salon'],['branches','Sucursales','cordoba c01']]){
+  await page.locator(`[data-action=config-tab][data-id="${tab}"]`).click();await expect(page.getByLabel('Estado del catálogo')).toHaveValue('active');await page.getByLabel('Buscar en configuración').fill(term);await expect(page.locator('#catalog-list tbody tr')).toHaveCount(1);await page.locator('#catalog-list [data-action=config-delete]').click();await expect(page.getByRole('dialog')).toContainText('1 auditoría(s) en curso');await page.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(page.locator('#catalog-list tbody tr')).toHaveCount(1);
+  await page.locator('#catalog-list [data-action=config-delete]').click();await expect(page.getByRole('dialog')).toBeVisible();if(tab==='controls'){m.records.find(r=>r.kind==='control').revision++;await page.getByRole('button',{name:'Confirmar eliminación',exact:true}).click();await expect(page.locator('#toast')).toContainText('estado compartido cambió');}
+  await page.getByRole('button',{name:'Confirmar eliminación',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();await expect(page.locator('#catalog-list tbody tr')).toHaveCount(0);await page.getByLabel('Estado del catálogo').selectOption('deleted');await expect(page.locator('#catalog-list')).toContainText('Referencia histórica conservada');await expect(page.locator('#catalog-list button')).toHaveCount(0);await page.getByLabel('Estado del catálogo').selectOption('all');await expect(page.locator('#catalog-list tbody tr')).toHaveCount(1);
+ }
+ expect(JSON.stringify(m.records.find(r=>r.kind==='audit'))).toBe(original);
+});
+for(const role of ['admin','auditor','direction'])test(`navegación móvil ${role}: acciones rechazadas no bloquean menú ni dañan datos`,async({page,context})=>{
+ await page.setViewportSize({width:393,height:851});const m=await mock(context,role),d=cleanData(),branch=crypto.randomUUID();d.branches=[{id:branch,name:'Sucursal local',active:true}];const own=createAudit(d,{branchId:branch,date:'2026-12-13',startTime:'10:00',auditor:'Propio'}),other=createAudit(d,{branchId:branch,date:'2026-12-13',startTime:'11:00',auditor:'Ajeno'});d.audits=[own,other];m.branchAccess.push({branch_id:branch,can_audit:true,can_report:true});m.records.push(...recordsOf(d).map(r=>({...r,revision:1,created_by:r.id===other.id?'10000000-0000-4000-8000-000000000099':user})));
+ await page.goto('/');await login(page);
+ async function nav(name){await page.getByRole('button',{name:'Abrir menú',exact:true}).click();await page.locator('#sidebar').getByRole('button',{name,exact:true}).click();}
+ if(role!=='direction'){await nav('Auditorías en curso');await expect(page.locator('[data-action=delete-draft]')).toHaveCount(role==='admin'?2:0);await expect(page.locator('[data-action=resume]')).toHaveCount(role==='admin'?2:1);}
+ if(role==='admin'){
+  await page.locator(`[data-action=delete-draft][data-id="${other.id}"]`).click();await page.getByRole('dialog').getByRole('button',{name:'Eliminar borrador',exact:true}).click();await expect.poll(()=>m.records.find(r=>r.id===other.id).deleted).toBe(true);
+ }else{
+  await page.evaluate(id=>{const b=document.createElement('button');b.dataset.action='confirm-delete';b.dataset.id=id;b.id='forbidden-test';b.textContent='Operación no autorizada simulada';document.body.append(b);},own.id);await page.locator('#forbidden-test').click();await expect(page.locator('#toast')).toContainText('Administrador');expect(m.records.find(r=>r.id===own.id).deleted).not.toBe(true);
+ }
+ for(const name of ['Inicio','Cronograma e historial','Informes','Copias de seguridad']){await nav(name);await expect(page.locator('#main')).toBeVisible();await expect(page.locator('#sidebar')).not.toHaveClass(/open/);}
+ if(role==='auditor'){
+  await nav('Auditorías en curso');await page.locator(`[data-action=resume][data-id="${own.id}"]`).click();
+  await page.evaluate(async({user,id})=>{const db=await new Promise(resolve=>{const r=indexedDB.open('capo-v2-pvbrrjaceohzievqhqjp-'+user,1);r.onsuccess=()=>resolve(r.result);});await new Promise(resolve=>{const tx=db.transaction('vault','readwrite'),s=tx.objectStore('vault'),r=s.get('workspace');r.onsuccess=()=>{const v=r.result;v.base['audit:'+id].created_by='10000000-0000-4000-8000-000000000099';s.put(v,'workspace');};tx.oncomplete=resolve;});db.close();},{user,id:own.id});
+  await page.locator('[data-audit-field=general]').fill('Edición con permiso revocado');await expect(page.locator('#toast')).toContainText('No tenés permiso');await nav('Inicio');await expect(page.getByRole('heading',{name:'Cada control cuenta.'})).toBeVisible();await nav('Iniciar control');await expect(page.locator('#new-audit')).toBeVisible();
+ }
 });

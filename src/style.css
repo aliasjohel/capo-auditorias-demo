@@ -2304,6 +2304,16 @@ td .text-button,
 .user-filters label { display:grid; gap:6px; flex:1 1 220px; }
 .user-filters p { flex-basis:100%; }
 .danger-text { color:#9d2636; }
+#catalog-list td { white-space:normal; overflow-wrap:anywhere; vertical-align:top; }
+@media(max-width:700px){
+ #catalog-list .table-scroll { overflow:visible; }
+ #catalog-list table,#catalog-list tbody { display:block;width:100%; }
+ #catalog-list thead { display:none; }
+ #catalog-list tr { display:block;border:1px solid #ddd;border-radius:10px;padding:12px;margin:12px; }
+ #catalog-list td { display:block;padding:6px 0;border:0; }
+ #catalog-list td::before { content:attr(data-label);display:block;font-weight:700;font-size:12px; }
+ #catalog-list .row-actions { flex-wrap:wrap; }
+}
 #users-list table { table-layout:fixed; width:100%; }
 #users-list th, #users-list td { white-space:normal; overflow-wrap:anywhere; }
 #users-list th:last-child { width:175px; }

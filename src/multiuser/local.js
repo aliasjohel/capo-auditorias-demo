@@ -73,7 +73,8 @@ export class AccountStore {
     });
   }
   async read() {
-    const data = (await this.get()).data;
+    const workspace=await this.get();this.cachedBase=workspace.base;this.cachedPending=workspace.pending;
+    const data = workspace.data;
     this.remember(data);
     return data;
   }
@@ -195,14 +196,8 @@ export class AccountStore {
         throw Error(
           "En la candidata 2.0 configurá de 1 a 20 MB y de 1 a 300 segundos. Los originales existentes se conservan.",
         );
-      for (const r of changes) {
-        const owner = v.base[keyOf(r)]?.created_by;
-        if (
-          !canWrite(this.profile, r) ||
-          (this.profile.role === "auditor" && owner && owner !== this.user)
-        )
-          throw Error("No tenés permiso para modificar estos datos.");
-      }
+      const rejected=changes.filter(r=>!canWrite(this.profile,r)||(this.profile.role==='auditor'&&v.base[keyOf(r)]?.created_by&&v.base[keyOf(r)].created_by!==this.user));
+      if(rejected.length)throw Object.assign(Error('No tenés permiso para modificar estos datos.'),{code:'CAPO_FORBIDDEN',rejected:rejected.map(operation=>({operation,record:current.get(keyOf(operation))||null}))});
       // Coalesce edits that were never attempted. Claimed requests are immutable,
       // including after a crash, so a lost response can always be retried safely.
       for (const r of changes) {
@@ -229,6 +224,7 @@ export class AccountStore {
       v.data.savedAt = new Date().toISOString();
       v.profile = this.profile;
     });
+    this.cachedBase=value.base;this.cachedPending=value.pending;
     // The editor still displays its submitted view, not unrelated remote rows.
     // Remember that exact baseline so its next save cannot delete those rows.
     const viewToken = changesOf(value.data, data).length ? crypto.randomUUID() : value.data.token;
@@ -248,6 +244,17 @@ export class AccountStore {
         next.expected_revision = remote.revision;
         delete next.after;
       }
+    });
+  }
+  async preserveRejected(rejected,reason){
+    await this.mutate(v=>{v.resolutions=[...(v.resolutions||[]),...rejected.map(r=>({...structuredClone(r),choice:'rejected',reason,at:new Date().toISOString()}))];});
+  }
+  async reject(operation,reason){
+    await this.mutate(v=>{
+      const key=keyOf(operation),related=v.pending.filter(p=>keyOf(p)===key);
+      v.resolutions=[...(v.resolutions||[]),{operation,related,remote:v.base[key]||null,choice:'rejected',reason,at:new Date().toISOString()}];
+      v.pending=v.pending.filter(p=>keyOf(p)!==key);
+      v.conflicts=v.conflicts.filter(c=>keyOf(c.operation)!==key);
     });
   }
   async claim(id) {

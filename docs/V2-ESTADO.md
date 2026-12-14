@@ -1,5 +1,7 @@
 # CAPO Auditorías 2.0 — integrada con Supabase, aceptación pendiente
 
+**RC9, 13/12/2026:** [Catálogos con baja lógica, búsqueda y estados; navegación móvil después de rechazos](CATALOGOS-Y-NAVEGACION-RC9.md). Se retiraron 18 elementos y se archivaron 12 auditorías sintéticas verificadas, conservando los 104 controles oficiales y toda la información histórica. Publicada y comprobada con Supabase real en PC y móvil emulado; pendiente aceptación de RC9 en Android físico.
+
 **RC8, 13/12/2026:** [Eliminación lógica del personal, búsqueda, estados y retirada segura de cuentas de prueba](GESTION-PERSONAL-RC8.md). Publicada y verificada con Supabase real en PC y móvil emulado. Inicio de sesión y restablecimiento en Android físico confirmados por el usuario; queda probar allí los nuevos controles de personal. Se conservan cuentas manuales, acceso administrativo e historial.
 
 **RC7, 13/12/2026:** [Comparación con 1.3, firmas del auditor por sector, Resolución sin lista repetida y gestión de acceso sin SMTP](REVISION-FUNCIONAL-RC7.md). Conserva la firma previa del encargado; agrega acciones visibles de personal y estado atómico sin sobrescribir permisos.

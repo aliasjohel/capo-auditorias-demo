@@ -1,0 +1,75 @@
+{
+  "version": "2.0.0-rc.9",
+  "unit_sql_passed": 104,
+  "multiuser_browser_passed": 28,
+  "legacy_browser_passed": 34,
+  "new_migrations": [
+    "capo_catalog_retirement"
+  ],
+  "previous_migrations_repeated": false,
+  "smtp_pending": true,
+  "physical_android_rc9_pending": true,
+  "new_hosted_fixtures_created": 0,
+  "public_checks": {
+    "version": "2.0.0-rc.9",
+    "passed": 7,
+    "cases": [
+      "Published PC branch: controls visible, draft warning, cancel/confirm and historical deleted state",
+      "Independent mobile session receives the PC retirement without reload and keeps the historical reference",
+      "Published mobile touch sector: controls visible, draft warning, cancel/confirm and historical deleted state",
+      "Published PC control: controls visible, draft warning, cancel/confirm and historical deleted state",
+      "Published Administrator can archive the verified synthetic 106-control draft while preserving its server record",
+      "18 proven test catalogue items retired and 12 proven acceptance audits archived; all payloads, official catalogue, grants and evidence unchanged",
+      "Final PC/mobile active catalogues and new-audit selectors exclude retired fixtures, with navigation intact"
+    ],
+    "failed": false,
+    "physical_android": false,
+    "published_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "hosted_fixtures_created": 0
+  },
+  "security_checks": {
+    "passed": 2,
+    "cases": [
+      "published database rejects anonymous catalogue retirement",
+      "real authenticated account without membership cannot retire or read CAPO records"
+    ],
+    "hosted_records_created": 0
+  },
+  "cleanup": {
+    "catalog_retired": 18,
+    "synthetic_audits_archived": 12,
+    "record_count_unchanged": true,
+    "all_audit_payloads_unchanged": true,
+    "all_preserved_catalog_records_unchanged": true,
+    "official_controls_preserved": 104,
+    "evidence_objects_unchanged": true,
+    "members_and_branch_permissions_unchanged": true,
+    "physical_records_deleted": 0
+  },
+  "audit_106_analysis": {
+    "audit_106_total": 106,
+    "unique_item_ids": 106,
+    "preserved_official_item_ids": 104,
+    "verified_synthetic_item_ids": 2,
+    "unknown_item_ids": 0,
+    "preserved_control_count": 104,
+    "preserved_controls_with_import_source": 104,
+    "same_sector_name_duplicate_groups": 0,
+    "candidate_kind_counts": {
+      "branch": 4,
+      "control": 7,
+      "sector": 7
+    }
+  },
+  "public_integrity": {
+    "candidate_url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "files_verified": 29,
+    "all_match": true
+  },
+  "publication": {
+    "url": "https://aliasjohel.github.io/capo-auditorias-candidata/",
+    "repository": "https://github.com/aliasjohel/capo-auditorias-candidata",
+    "sha": "301e4fac736049f51777ca65fe409e4527c965fb",
+    "definitive": false
+  }
+}

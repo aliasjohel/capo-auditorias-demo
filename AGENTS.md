@@ -7,3 +7,6 @@
 - Para comprobaciones del sitio publicado, usar lecturas y operaciones negativas sin cambios, o cuentas de prueba anteriores cuya procedencia haya sido verificada y cuya retirada esté explícitamente autorizada. No crear reemplazos nuevos.
 - La eliminación del personal es lógica: conservar Auth ID, membresía, asignaciones, auditorías, firmas, evidencias y nombres históricos. No eliminar físicamente usuarios ni datos para limpiar la lista.
 - Mantener respaldos cifrados y verificar el proyecto antes de cambios remotos. Proteger la cuenta que administra la sesión y al menos un Administrador activo.
+- Las bajas de sucursales, sectores y controles usan el RPC de catálogo: `active=false` y `deletedAt`, conservando el registro y sus relaciones. No quitar referencias de auditorías ni recrear identificadores. La confirmación debe verificar los borradores vinculados en el servidor.
+- La retirada de auditorías sintéticas es un archivo lógico que conserva payload y objetos de evidencia. Nunca clasificar datos como ficticios solo por su nombre: exigir recibos, eventos de creación concordantes o autorización específica del usuario. Conservar los casos dudosos.
+- Solo Administrador elimina auditorías. Una operación rechazada debe separarse o repararse conservando una copia de recuperación, sin bloquear la navegación ni descartar otras operaciones válidas pendientes.

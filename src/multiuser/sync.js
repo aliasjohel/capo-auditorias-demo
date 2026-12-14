@@ -171,7 +171,7 @@ export class SyncEngine {
         v.lastAuthorizedAt = Date.now();
       });
       let v = await this.store.get();
-      let retained = 0;
+      let retained = 0,rejected = 0;
       for (const queued of v.pending) {
         if (this.stopped) return;
         if (
@@ -181,6 +181,7 @@ export class SyncEngine {
           continue;
         const operation = await this.store.claim(queued.operation_id);
         if (!operation) continue;
+        if(operation.deleted&&this.store.profile.role!=='admin'){await this.store.reject(operation,'Solo un Administrador puede eliminar auditorías.');rejected++;v=await this.store.get();continue;}
         const author = v.base[keyOf(operation)]?.created_by;
         if (
           !canWrite(this.store.profile, operation) ||
@@ -191,6 +192,7 @@ export class SyncEngine {
           retained++;
           continue;
         }
+        try {
         const { record, files } = await mediaWire(operation);
         if (files.size && this.remote.usage) {
           const usage = await this.remote.usage();
@@ -242,6 +244,14 @@ export class SyncEngine {
         }
         await this.store.accept(operation, result.record);
         v = await this.store.get();
+        }catch(error){
+          if(error.code!=='42501')throw error;
+          // Confirm the account itself is still authorized before separating a
+          // rejected operation. An expired/revoked session must keep its queue.
+          this.store.profile=await this.remote.profile();
+          await this.store.reject(operation,error.message||'Operación rechazada por permisos del servidor.');
+          rejected++;v=await this.store.get();
+        }
       }
       if (this.stopped) return;
       await this.store.reconcile(await this.remote.pull());
@@ -254,7 +264,7 @@ export class SyncEngine {
           : v.pending.length
             ? "pending"
             : "synced",
-        retained
+        rejected?`${rejected} operación(es) rechazada(s) conservada(s) en la copia de recuperación. Las demás operaciones válidas continúan sincronizándose.`:retained
           ? `${retained} cambio(s) retenido(s) por permisos actuales. No se eliminaron ni se enviaron; los demás registros autorizados se procesaron.`
           : "",
       );

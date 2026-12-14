@@ -94,6 +94,8 @@ export function applyChecklistImport(
     summary = { added: 0, updated: 0, skipped: 0 };
   const rowControlIds = new Map();
   for (const row of preview) {
+    if(chosen.has(row.index)&&strategy==='update'&&data.controls.find(c=>c.id===row.matchId)?.deletedAt)throw Error('El control está eliminado. Se conserva su referencia histórica; no se puede actualizar por importación.');
+    if(chosen.has(row.index)&&data.sectors.some(s=>s.deletedAt&&sectorKey(s.name)===sectorKey(row.sector)))throw Error('El sector está eliminado. Revisá el catálogo antes de importar controles a ese sector.');
     if (chosen.has(row.index) && row.status === "existing")
       rowControlIds.set(row.index, row.matchId);
     if (
@@ -165,7 +167,7 @@ export function applyChecklistImport(
     const ordered = officialMode
       ? [...incoming, ...remainder]
       : [...remainder, ...incoming];
-    ordered.forEach((c, i) => (c.order = i));
+    ordered.filter(c=>!c.deletedAt).forEach((c, i) => (c.order = i));
     if (officialMode) {
       const ids = new Set(sectorIds);
       [
@@ -173,7 +175,7 @@ export function applyChecklistImport(
         ...next.sectors
           .filter((s) => !ids.has(s.id))
           .sort((a, b) => a.order - b.order),
-      ].forEach((s, i) => (s.order = i));
+      ].filter(s=>!s.deletedAt).forEach((s, i) => (s.order = i));
     }
     next.checklistVersion++;
   }

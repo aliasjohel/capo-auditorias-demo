@@ -1,3 +1,4 @@
+import {catalogRetirement} from './catalog.js';
 import {
   PROJECT_REF,
   PROJECT_URL,
@@ -387,8 +388,9 @@ export async function enterWorkspace() {
     const value = await store.get(),
       d = dialog(
         "Conflictos de edición",
-        `<p>Descargá primero una copia de ambas versiones. Elegir una versión es una decisión explícita; las dos también se guardan en el archivo de recuperación local.</p>${value.conflicts.map((c) => `<article class="card padded"><p>${esc(c.operation.payload.branch?.name || c.operation.kind)} · ${esc(c.at)}</p><button data-copy="${c.operation.operation_id}">Descargar ambas versiones</button> <button data-choice="local" data-op="${c.operation.operation_id}">Conservar mi versión</button> <button data-choice="remote" data-op="${c.operation.operation_id}">Conservar versión compartida</button></article>`).join("") || "<p>No hay conflictos pendientes.</p>"}`,
+        `<p>Descargá primero una copia de ambas versiones. Elegir una versión es una decisión explícita; las dos también se guardan en el archivo de recuperación local.</p>${value.resolutions?.some(r=>r.choice==='rejected')?`<section class="card padded"><h3>Operaciones rechazadas</h3><p>Se separaron de la cola para permitir continuar con los cambios válidos. Sus originales y motivos siguen en la copia de recuperación.</p>${value.resolutions.filter(r=>r.choice==='rejected').map(r=>`<p>${esc(r.reason||'Permiso rechazado')}</p>`).join('')}<button id="rejected-recovery" class="secondary">Abrir recuperación</button></section>`:''}${value.conflicts.map((c) => `<article class="card padded"><p>${esc(c.operation.payload.branch?.name || c.operation.kind)} · ${esc(c.at)}</p><button data-copy="${c.operation.operation_id}">Descargar ambas versiones</button> <button data-choice="local" data-op="${c.operation.operation_id}">Conservar mi versión</button> <button data-choice="remote" data-op="${c.operation.operation_id}">Conservar versión compartida</button></article>`).join("") || "<p>No hay conflictos pendientes.</p>"}`,
       );
+    d.querySelector('#rejected-recovery')?.addEventListener('click',showRecovery);
     d.querySelectorAll("[data-copy]").forEach(
       (b) =>
         (b.onclick = () =>
@@ -543,6 +545,7 @@ export async function enterWorkspace() {
   return {
     store,
     updateConnection: connectionDisplay,
+    catalogRetirement(request){return catalogRetirement({client,store,engine,flush:()=>hooks.flush?.(),online:navigator.onLine},request);},
     async mountUsers(root) {
       if(store.profile.role!=='admin')return;
       await hooks.flush?.();
@@ -575,7 +578,14 @@ export async function enterWorkspace() {
           );
       }
     },
-    assertAction(action) {
+    canEditAudit(id){
+      const owner=store.cachedBase?.['audit:'+id]?.created_by||(store.cachedPending?.some(p=>p.kind==='audit'&&p.id===id&&p.expected_revision===0)?store.user:null);
+      return store.profile.active&&(store.profile.role==='admin'||(store.profile.role==='auditor'&&owner===store.user));
+    },
+    assertAction(action,{auditId}={}) {
+      if(['delete-draft','confirm-delete'].includes(action)&&store.profile.role!=='admin')throw Error('Solo un Administrador puede eliminar auditorías.');
+      const mutations=new Set(['resume','review','finish','extra','sign-sector','confirm-sector-signature','remove-sector-signature','sign-manager','confirm-signature','resolution','history-resolution','dictate','confirm-speech','remove-photo','video-remove','link-history']);
+      if(mutations.has(action)&&auditId&&!this.canEditAudit(auditId))throw Error('No tenés permiso para modificar esta auditoría. Podés consultarla desde el detalle.');
       const view = new Set([
         "nav",
         "account",

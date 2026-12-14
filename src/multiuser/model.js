@@ -80,6 +80,7 @@ export function changesOf(before, after, base = {}) {
 export function canWrite(profile, r) {
   if (!profile?.active) return false;
   if (profile.role === "admin") return true;
+  if(r.deleted)return false;
   return (
     profile.role === "auditor" &&
     r.kind === "audit" &&

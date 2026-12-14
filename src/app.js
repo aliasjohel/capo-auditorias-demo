@@ -1,3 +1,5 @@
+import {repairDeniedChanges} from './multiuser/rejected.js';
+import {catalogAvailable,filterCatalog,catalogDrafts,retireCatalog} from './catalog.js';
 import { reportPdfBlob, printReportPdf } from "./pdf.js";
 import { checkAppUpdates } from "./updates.js";
 import {
@@ -174,6 +176,8 @@ async function boot() {
     activeId = null,
     activeSector = null,
     configTab = "branches",
+    catalogFilters = Object.fromEntries(["branches","sectors","controls"].map(k=>[k,{query:"",state:"active"}])),
+    pendingCatalogRetirement = null,
     saveQueue = Promise.resolve(),
     saving = 0,
     pendingMedia = 0,
@@ -249,7 +253,7 @@ async function boot() {
     saving++;
     updateSave();
     const snapshot = structuredClone(data);
-    saveQueue = saveQueue
+    const task = saveQueue
       .catch(() => {})
       .then(async () => {
         try {
@@ -257,6 +261,15 @@ async function boot() {
           data.token = token;
           saveError = "";
         } catch (e) {
+          if(cloud&&e.code==='CAPO_FORBIDDEN'&&e.rejected){
+            await cloud.store.preserveRejected(e.rejected,e.message);
+            const repaired=repairDeniedChanges(snapshot,e.rejected);
+            const token=await writeData(repaired,data.token);
+            data=repairDeniedChanges(data,e.rejected);data.token=token;saveError='';
+            if(page==='audit'&&!cloud.canEditAudit(activeId)){page='history';render();}
+            toast(`${e.message} La operación rechazada se conservó en recuperación; los demás cambios válidos siguen guardados.`,true);
+            throw e;
+          }
           saveError = e.message;
           toast(`No se guardó: ${e.message}`, true);
           throw e;
@@ -265,7 +278,8 @@ async function boot() {
           updateSave();
         }
       });
-    return saveQueue;
+    saveQueue=task.catch(e=>{if(e.code!=='CAPO_FORBIDDEN')throw e;});
+    return task;
   }
   function updateSave() {
     const el = $("#save-state");
@@ -362,7 +376,7 @@ async function boot() {
     return `<details class="equivalence-candidates"><summary>Posibles equivalencias (${candidates.length})</summary><p>La similitud del nombre es solo una sugerencia. No se fusiona automáticamente.</p><label>Control candidato de la fila ${row.index + 1}<select name="equiv:${row.index}"><option value="">Mantener independientes</option>${candidates.map((c) => option(c.id, `${c.sectorName} · ${c.name}`)).join("")}</select></label><label>Principal para la fila ${row.index + 1}<select name="principal:${row.index}"><option value="imported">El control del archivo</option><option value="existing">El candidato existente</option></select></label><label class="checkbox"><input type="checkbox" name="confirm-equiv:${row.index}"> Confirmo que son equivalentes y deseo desactivar el redundante</label></details>`;
   }
   function equivalenceForm() {
-    const controls = data.controls
+    const controls = data.controls.filter(c=>!c.deletedAt)
       .map((c) =>
         option(
           c.id,
@@ -418,12 +432,12 @@ async function boot() {
       )
       .join(
         "",
-      )}</div><div class="dashboard-grid"><section class="card"><div class="section-head"><div><h2>Últimas auditorías</h2><p>El registro de tus visitas más recientes</p></div>${button("nav", "Ver historial", "text-button", 'data-page="history"')}</div>${recent.length ? auditTable(recent) : empty("Tu próxima visita empieza acá", "Al finalizar una auditoría, aparecerá automáticamente en este panel.")}</section><section class="card quick"><div class="section-head"><h2>Tu espacio de trabajo</h2></div><div class="quick-body">${button("nav", `${icon("clipboard-list")}<span>Auditorías en curso<small>${draft.length} borrador${draft.length === 1 ? "" : "es"} guardado${draft.length === 1 ? "" : "s"}</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="drafts"')}${button("nav", `${icon("building-2")}<span>Administrar sucursales<small>${data.branches.filter((b) => b.active).length} sucursales activas</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="settings"')}<div class="local-note">${icon("database-backup")}<strong>Tus datos viajan con vos</strong><p>Trabajá sin conexión después de la primera carga. Hacé respaldos periódicos: los datos se guardan solo en este dispositivo.</p>${button("nav", "Crear copia de seguridad", "text-button", 'data-page="backup"')}</div></div></section></div>${!data.controls.length ? `<div class="notice">${icon("circle-alert")}<div><strong>Checklist pendiente de configuración</strong><p>No hay controles configurados. Agregalos manualmente o importá el checklist ficticio de demostración desde Configuración.</p></div>${button("nav", "Configurar", "secondary", 'data-page="settings"')}</div>` : ""}`;
+      )}</div><div class="dashboard-grid"><section class="card"><div class="section-head"><div><h2>Últimas auditorías</h2><p>El registro de tus visitas más recientes</p></div>${button("nav", "Ver historial", "text-button", 'data-page="history"')}</div>${recent.length ? auditTable(recent) : empty("Tu próxima visita empieza acá", "Al finalizar una auditoría, aparecerá automáticamente en este panel.")}</section><section class="card quick"><div class="section-head"><h2>Tu espacio de trabajo</h2></div><div class="quick-body">${button("nav", `${icon("clipboard-list")}<span>Auditorías en curso<small>${draft.length} borrador${draft.length === 1 ? "" : "es"} guardado${draft.length === 1 ? "" : "s"}</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="drafts"')}${button("nav", `${icon("building-2")}<span>Administrar sucursales<small>${data.branches.filter(catalogAvailable).length} sucursales activas</small></span>${icon("chevron-right")}`, "quick-link", 'data-page="settings"')}<div class="local-note">${icon("database-backup")}<strong>Tus datos viajan con vos</strong><p>Trabajá sin conexión después de la primera carga. Hacé respaldos periódicos: los datos se guardan solo en este dispositivo.</p>${button("nav", "Crear copia de seguridad", "text-button", 'data-page="backup"')}</div></div></section></div>${!data.controls.length ? `<div class="notice">${icon("circle-alert")}<div><strong>Checklist pendiente de configuración</strong><p>No hay controles configurados. Agregalos manualmente o importá el checklist ficticio de demostración desde Configuración.</p></div>${button("nav", "Configurar", "secondary", 'data-page="settings"')}</div>` : ""}`;
   }
   function newForm() {
     newAuditIdentity=cloud ? {user_id:cloud.profile.user_id,display_name:cloud.profile.display_name,active:cloud.profile.active} : null;
     return `${heading("REGISTRO DE VISITA", "Iniciar control", "Completá los datos de la visita para comenzar el checklist.")}<div class="form-layout"><form id="new-audit" class="card padded"><h2>Datos de la auditoría</h2><p class="muted">Los campos con * son obligatorios.</p><div class="form-grid"><label class="full">Sucursal *<select name="branchId" required><option value="">Seleccioná una sucursal</option>${data.branches
-      .filter((b) => b.active)
+      .filter(catalogAvailable)
       .map((b) => option(b.id, `${b.code ? b.code + " · " : ""}${b.name}`))
       .join(
         "",
@@ -431,7 +445,7 @@ async function boot() {
   }
   function drafts() {
     const rows = data.audits.filter((a) => a.status === "draft");
-    return `${heading("TRABAJO GUARDADO", "Auditorías en curso", "Continuá donde lo dejaste. Tus borradores se guardan automáticamente.")}<section class="card">${rows.length ? `<div class="draft-grid">${rows.map((a) => `<article class="draft-card"><div>${badge("draft")}<span class="muted">${fmt(a.date)}</span></div><h2>${esc(a.branch.name)}</h2><p>${esc(a.auditor)} · ${esc(a.startTime)}</p><div class="progress"><span style="width:${progress(a)}%"></span></div><p>${progress(a)}% completado · ${a.items.length} controles</p>${button("resume", "Continuar auditoría", "primary", `data-id="${a.id}"`)} ${button("delete-draft", icon("trash-2"), "icon-button", `data-id="${a.id}" aria-label="Eliminar borrador"`)}</article>`).join("")}</div>` : empty("No hay auditorías en curso", "Iniciá una visita para comenzar a registrar tus controles.")}</section>`;
+    return `${heading("TRABAJO GUARDADO", "Auditorías en curso", "Continuá donde lo dejaste. Tus borradores se guardan automáticamente.")}<section class="card">${rows.length ? `<div class="draft-grid">${rows.map((a) => `<article class="draft-card"><div>${badge("draft")}<span class="muted">${fmt(a.date)}</span></div><h2>${esc(a.branch.name)}</h2><p>${esc(a.auditor)} · ${esc(a.startTime)}</p><div class="progress"><span style="width:${progress(a)}%"></span></div><p>${progress(a)}% completado · ${a.items.length} controles</p>${!cloud||cloud.canEditAudit(a.id)?button("resume", "Continuar auditoría", "primary", `data-id="${a.id}"`):button("detail","Ver detalle","secondary",`data-id="${a.id}"`)} ${!cloud||cloud.profile.role==='admin'?button("delete-draft", icon("trash-2"), "icon-button", `data-id="${a.id}" aria-label="Eliminar borrador"`):""}</article>`).join("")}</div>` : empty("No hay auditorías en curso", "Iniciá una visita para comenzar a registrar tus controles.")}</section>`;
   }
   function editor() {
     const a = audit();
@@ -509,7 +523,7 @@ async function boot() {
             )
             .join(
               "",
-            )}</td><td><span class="count-pill ${a.items.some((i) => i.status === "observed") ? "has-issues" : ""}">${a.items.filter((i) => i.status === "observed").length}</span></td><td>${a.items.reduce((n, i) => n + i.photos.length, 0)} fotos</td><td>${badge(a.status)}${linkWarnings(data, a).length ? `<small class="historic-warning">${linkWarnings(data, a).length} vínculos para revisar</small>` : ""}</td><td>${button(a.status === "draft" ? "resume" : "detail", a.status === "draft" ? "Continuar" : "Ver detalle", "text-button", `data-id="${a.id}"`)}</td></tr>`,
+            )}</td><td><span class="count-pill ${a.items.some((i) => i.status === "observed") ? "has-issues" : ""}">${a.items.filter((i) => i.status === "observed").length}</span></td><td>${a.items.reduce((n, i) => n + i.photos.length, 0)} fotos</td><td>${badge(a.status)}${linkWarnings(data, a).length ? `<small class="historic-warning">${linkWarnings(data, a).length} vínculos para revisar</small>` : ""}</td><td>${button(a.status === "draft"&&(!cloud||cloud.canEditAudit(a.id)) ? "resume" : "detail", a.status === "draft"&&(!cloud||cloud.canEditAudit(a.id)) ? "Continuar" : "Ver detalle", "text-button", `data-id="${a.id}"`)}</td></tr>`,
       )
       .join("")}</tbody></table></div>`;
   }
@@ -567,24 +581,43 @@ async function boot() {
       )
       .join(
         "",
-      )}</div><section class="card"><div class="section-head"><div><h2>${configTab === "branches" ? "Sucursales" : configTab === "sectors" ? "Sectores" : "Puntos de control"}</h2><p>${configTab === "controls" ? `Versión ${data.checklistVersion} · Los históricos mantienen su propia copia.` : configTab === "sectors" ? "Sectores ficticios para demostración." : "Desactivar una sucursal conserva todas sus auditorías."}</p></div><div class="checklist-actions">${configTab === "controls" ? `<label class="file-button secondary">${icon("download")} Importar checklist Excel<input type="file" id="checklist-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>${button("official-checklist", "Checklist ficticio (51)", "secondary")}${button("control-equivalence", "Vincular controles", "secondary")}` : ""}${button("config-add", `${icon("plus")} Agregar`, "primary")}</div></div>${
-      data[configTab].length
+      )}</div><section class="card"><div class="section-head"><div><h2>${configTab === "branches" ? "Sucursales" : configTab === "sectors" ? "Sectores" : "Puntos de control"}</h2><p>${configTab === "controls" ? `Versión ${data.checklistVersion} · Los históricos mantienen su propia copia.` : configTab === "sectors" ? "Los cambios se aplican a futuras visitas; los históricos se conservan." : "Desactivar una sucursal conserva todas sus auditorías."}</p></div><div class="checklist-actions">${configTab === "controls" ? `<label class="file-button secondary">${icon("download")} Importar checklist Excel<input type="file" id="checklist-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>${button("official-checklist", "Checklist ficticio (51)", "secondary")}${button("control-equivalence", "Vincular controles", "secondary")}` : ""}${button("config-add", `${icon("plus")} Agregar`, "primary")}</div></div><section class="card padded user-filters"><label>Buscar<input id="catalog-search" type="search" aria-label="Buscar en configuración" placeholder="Nombre, código o descripción" value="${esc(catalogFilters[configTab].query)}"></label><label>Estado<select id="catalog-state" aria-label="Estado del catálogo">${[['active','Activos'],['inactive','Desactivados'],['deleted','Eliminados'],['all','Todos']].map(([v,label])=>option(v,label,catalogFilters[configTab].state)).join('')}</select></label><p id="catalog-result-count" role="status">${catalogRows().length} elemento(s)</p></section><div id="catalog-list">${catalogTable()}</div></section>`;
+  }
+  function catalogRows(){
+    const f=catalogFilters[configTab];
+    return filterCatalog(data[configTab],f.query,f.state,x=>configTab==='controls'?data.sectors.find(s=>s.id===x.sectorId)?.name:'');
+  }
+  function catalogTable(){
+    return catalogRows().length
         ? `<div class="table-scroll"><table><thead><tr><th>Nombre</th><th>Información</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${[
-            ...data[configTab],
+            ...catalogRows(),
           ]
             .sort((a, b) => (a.order || 0) - (b.order || 0))
             .map(
               (x) =>
-                `<tr><td><strong>${esc(x.name)}</strong>${configTab === "controls" && rootControlId(data, x.id) !== x.id ? `<small>Equivalente de ${esc(data.controls.find((c) => c.id === rootControlId(data, x.id))?.name)} · no se agrega por separado</small>` : ""}</td><td>${configTab === "branches" ? `${esc(x.code)}<small>${esc(x.address)}</small>` : configTab === "controls" ? `${esc(data.sectors.find((s) => s.id === x.sectorId)?.name)}<small>${x.branchIds?.length ? x.branchIds.map((id) => esc(data.branches.find((b) => b.id === id)?.name || "Sucursal desactivada")).join(", ") : "Todas las sucursales"}</small><small>${esc(x.description)}</small>` : "Checklist configurable"}</td><td><span class="badge ${x.active ? "ok" : "pending"}">${x.active ? "Activo" : "Inactivo"}</span></td><td><div class="row-actions">${button("config-edit", `${icon("pencil")} Editar`, "text-button", `data-id="${x.id}"`)}${button("config-toggle", x.active ? "Desactivar" : "Activar", "text-button", `data-id="${x.id}"`)}${configTab !== "branches" ? `${button("reorder", icon("arrow-up"), "icon-button", `data-id="${x.id}" data-dir="-1" aria-label="Subir ${esc(x.name)}"`)}${button("reorder", icon("arrow-down"), "icon-button", `data-id="${x.id}" data-dir="1" aria-label="Bajar ${esc(x.name)}"`)}` : ""}</div></td></tr>`,
+                `<tr><td data-label="Nombre"><strong>${esc(x.name)}</strong>${configTab === "controls" && rootControlId(data, x.id) !== x.id ? `<small>Equivalente de ${esc(data.controls.find((c) => c.id === rootControlId(data, x.id))?.name)} · no se agrega por separado</small>` : ""}</td><td data-label="Información">${configTab === "branches" ? `${esc(x.code)}<small>${esc(x.address)}</small>` : configTab === "controls" ? `${esc(data.sectors.find((s) => s.id === x.sectorId)?.name)}<small>${x.branchIds?.length ? x.branchIds.map((id) => esc(data.branches.find((b) => b.id === id)?.name || "Sucursal desactivada")).join(", ") : "Todas las sucursales"}</small><small>${esc(x.description)}</small>` : "Checklist configurable"}</td><td data-label="Estado"><span class="badge ${x.active ? "ok" : "pending"}">${x.deletedAt ? "Eliminado" : x.active ? "Activo" : "Desactivado"}</span></td><td data-label="Acciones"><div class="row-actions">${x.deletedAt ? "Referencia histórica conservada" : `${button("config-edit", `${icon("pencil")} Editar`, "text-button", `data-id="${x.id}"`)}${button("config-toggle", x.active ? "Desactivar" : "Activar", "text-button", `data-id="${x.id}"`)}${button("config-delete", "Eliminar", "text-button danger-text", `data-id="${x.id}"`)}${configTab !== "branches" ? `${button("reorder", icon("arrow-up"), "icon-button", `data-id="${x.id}" data-dir="-1" aria-label="Subir ${esc(x.name)}"`)}${button("reorder", icon("arrow-down"), "icon-button", `data-id="${x.id}" data-dir="1" aria-label="Bajar ${esc(x.name)}"`)}` : ""}`}</div></td></tr>`,
             )
             .join("")}</tbody></table></div>`
         : empty(
-            "Todavía no hay registros",
+            "No hay elementos para estos filtros",
             configTab === "controls"
               ? "Agregá controles manualmente o importá un checklist Excel."
-              : "Agregá tu primera sucursal para empezar.",
-          )
-    }</section>`;
+              : "Probá otra búsqueda o cambiá el estado.",
+          );
+  }
+  function renderCatalogList(){
+    $('#catalog-list').innerHTML=catalogTable();
+    $('#catalog-result-count').textContent=`${catalogRows().length} elemento(s)`;
+    createIcons({icons});
+  }
+  async function confirmCatalogRetirement(id,preview){
+    const collection=configTab,item=data[collection].find(x=>x.id===id);
+    if(!item||item.deletedAt)throw Error('El elemento ya fue eliminado. Actualizá la lista.');
+    if(!preview)preview=cloud?await cloud.catalogRetirement({kind:{branches:'branch',sectors:'sector',controls:'control'}[collection],id}):{name:item.name,draft_count:catalogDrafts(data,collection,id).length};
+    if(preview.already_deleted){data=await readData();render();return;}
+    pendingCatalogRetirement={collection,id,preview};
+    const warning=preview.draft_count?`<p class="notice">Hay ${preview.draft_count} auditoría(s) en curso vinculada(s). Mantendrán su copia y podrán continuarse. Revisá este impacto antes de confirmar.</p>`:'<p>No se encontraron auditorías en curso vinculadas en el estado verificado.</p>';
+    modal('Eliminar elemento',`<p>¿Eliminar <strong>${esc(preview.name)}</strong>?</p>${warning}<p>Dejará de estar disponible para nuevos controles. Se conservan las auditorías históricas, firmas, evidencias, informes y referencias. No se eliminarán automáticamente otros elementos vinculados.</p>${!cloud?'<p>Comprobación sobre los datos de este dispositivo.</p>':''}<div class="form-footer">${button('close-modal','Cancelar','secondary')}${button('config-confirm-delete','Confirmar eliminación','danger',`data-id="${id}"`)}</div>`);
   }
   function backup() {
     const limits = videoLimits(data);
@@ -722,7 +755,7 @@ async function boot() {
     lastReport = reports;
     modal(
       `Auditoría · ${esc(a.branch.name)}`,
-      `${reportHTML(reports,{resolution:(visit,item)=>visit.status==='completed'&&item.status==='observed'?`<div class="resolution-actions">${button('resolution',item.resolution==='solved'?'Marcar pendiente':'Marcar solucionada','secondary',`data-audit="${visit.id}" data-id="${item.id}"`)}</div>`:''})}
+      `${reportHTML(reports,{resolution:(visit,item)=>visit.status==='completed'&&item.status==='observed'&&(!cloud||cloud.canEditAudit(visit.id))?`<div class="resolution-actions">${button('resolution',item.resolution==='solved'?'Marcar pendiente':'Marcar solucionada','secondary',`data-audit="${visit.id}" data-id="${item.id}"`)}</div>`:''})}
       <div class="form-footer">${button("report-export", "Exportar Excel", "primary")}${button("report-share", "Compartir informe", "secondary")}${button("pdf-download", "Descargar PDF", "primary")}${button("print", "Imprimir PDF", "secondary")}${selectedVideos(lastReport || []).length ? button("report-videos", "Descargar videos del informe", "secondary") : ""}${button("pdf-share", "Compartir PDF y videos", "secondary")}</div>`,
       true,
     );
@@ -741,7 +774,7 @@ async function boot() {
         rows
           .map(({ audit: h, item: i }) => {
             const valid = antecedentValidation(data, a, item, h.id, i.id);
-            return `<section class="detail-control"><h3>${fmt(h.date)} · ${esc(h.startTime || "Sin horario")} ${badge(i.status)}</h3><p>${esc(i.sectorName)} · ${esc(i.name)}</p><p>${esc(i.observation) || "Sin observaciones"}</p><p>Reclamo: ${esc(i.claim) || "No registrado"}</p>${i.status === "observed" ? `<p>Resolución: ${i.resolution === "solved" ? "Solucionada" : "Pendiente"}</p>${i.resolvedAt || i.resolutionUpdatedAt ? `<p>Última resolución: ${esc(new Date(i.resolvedAt || i.resolutionUpdatedAt).toLocaleString("es-AR", { hour12: false }))}</p>` : ""}${(i.resolutionEvents || []).map((e) => `<p class="muted">${esc(new Date(e.at).toLocaleString("es-AR", { hour12: false }))}: ${e.to === "solved" ? "Solucionada" : "Pendiente"}</p>`).join("")}${button("history-resolution", i.resolution === "solved" ? "Marcar pendiente" : "Marcar solucionada", "secondary", `data-audit="${h.id}" data-id="${i.id}"`)}${item.status === "observed" ? (valid.valid ? button("link-history", "Vincular como reincidencia", "secondary", `data-id="${h.id}" data-item="${id}" data-previous-control="${i.id}"`) : `<p class="muted">No se puede vincular: ${esc(valid.reason)}</p>`) : ""}` : ""}${videoEvidenceHTML(h, i)}<div class="detail-photos">${i.photos.map((p) => `<figure><img src="${p.data}" alt="${esc(p.description || "Evidencia")}"><figcaption>${esc(p.description)}</figcaption></figure>`).join("")}</div></section>`;
+            return `<section class="detail-control"><h3>${fmt(h.date)} · ${esc(h.startTime || "Sin horario")} ${badge(i.status)}</h3><p>${esc(i.sectorName)} · ${esc(i.name)}</p><p>${esc(i.observation) || "Sin observaciones"}</p><p>Reclamo: ${esc(i.claim) || "No registrado"}</p>${i.status === "observed" ? `<p>Resolución: ${i.resolution === "solved" ? "Solucionada" : "Pendiente"}</p>${i.resolvedAt || i.resolutionUpdatedAt ? `<p>Última resolución: ${esc(new Date(i.resolvedAt || i.resolutionUpdatedAt).toLocaleString("es-AR", { hour12: false }))}</p>` : ""}${(i.resolutionEvents || []).map((e) => `<p class="muted">${esc(new Date(e.at).toLocaleString("es-AR", { hour12: false }))}: ${e.to === "solved" ? "Solucionada" : "Pendiente"}</p>`).join("")}${!cloud||cloud.canEditAudit(h.id)?button("history-resolution", i.resolution === "solved" ? "Marcar pendiente" : "Marcar solucionada", "secondary", `data-audit="${h.id}" data-id="${i.id}"`):""}${item.status === "observed" ? (valid.valid ? button("link-history", "Vincular como reincidencia", "secondary", `data-id="${h.id}" data-item="${id}" data-previous-control="${i.id}"`) : `<p class="muted">No se puede vincular: ${esc(valid.reason)}</p>`) : ""}` : ""}${videoEvidenceHTML(h, i)}<div class="detail-photos">${i.photos.map((p) => `<figure><img src="${p.data}" alt="${esc(p.description || "Evidencia")}"><figcaption>${esc(p.description)}</figcaption></figure>`).join("")}</div></section>`;
           })
           .join("") ||
         empty(
@@ -757,9 +790,10 @@ async function boot() {
     const collection = data[configTab],
       x = collection.find((x) => x.id === id) || {},
       isControl = configTab === "controls";
+    if(x.deletedAt)throw Error("El elemento eliminado conserva su referencia histórica y no puede editarse.");
     modal(
       `${id ? "Editar" : "Agregar"} ${configTab === "branches" ? "sucursal" : configTab === "sectors" ? "sector" : "control"}`,
-      `<form id="config-form" data-id="${id || ""}"><div class="form-grid"><label class="full">Nombre *<input name="name" value="${esc(x.name)}" maxlength="200" required></label>${configTab === "branches" ? `<label>Código identificador<input name="code" value="${esc(x.code)}" maxlength="60"></label><label>Dirección<input name="address" value="${esc(x.address)}" maxlength="300"></label>` : isControl ? `<label class="full">Sector *<select name="sectorId" required><option value="">Seleccioná un sector</option>${data.sectors.map((s) => option(s.id, s.name, x.sectorId)).join("")}</select></label><label class="full">Descripción<textarea name="description">${esc(x.description)}</textarea></label><fieldset class="full"><legend>Aplicar a sucursales específicas</legend><p class="muted">Sin selección: todas las sucursales.</p>${data.branches.map((b) => `<label class="checkbox"><input type="checkbox" name="branchIds" value="${b.id}" ${x.branchIds?.includes(b.id) ? "checked" : ""}>${esc(b.name)}</label>`).join("")}</fieldset>` : ""}</div><div class="form-footer">${button("close-modal", "Cancelar", "secondary")}<button class="primary" type="submit">Guardar</button></div></form>`,
+      `<form id="config-form" data-id="${id || ""}"><div class="form-grid"><label class="full">Nombre *<input name="name" value="${esc(x.name)}" maxlength="200" required></label>${configTab === "branches" ? `<label>Código identificador<input name="code" value="${esc(x.code)}" maxlength="60"></label><label>Dirección<input name="address" value="${esc(x.address)}" maxlength="300"></label>` : isControl ? `<label class="full">Sector *<select name="sectorId" required><option value="">Seleccioná un sector</option>${data.sectors.filter(s=>!s.deletedAt||s.id===x.sectorId).map((s) => option(s.id, s.name, x.sectorId)).join("")}</select></label><label class="full">Descripción<textarea name="description">${esc(x.description)}</textarea></label><fieldset class="full"><legend>Aplicar a sucursales específicas</legend><p class="muted">Sin selección: todas las sucursales.</p>${data.branches.filter(b=>!b.deletedAt||x.branchIds?.includes(b.id)).map((b) => `<label class="checkbox"><input type="checkbox" name="branchIds" value="${b.id}" ${x.branchIds?.includes(b.id) ? "checked" : ""}>${esc(b.name)}</label>`).join("")}</fieldset>` : ""}</div><div class="form-footer">${button("close-modal", "Cancelar", "secondary")}<button class="primary" type="submit">Guardar</button></div></form>`,
     );
   }
   async function compress(file) {
@@ -881,7 +915,7 @@ async function boot() {
     const action = el.dataset.action,
       id = el.dataset.id;
     try {
-      cloud?.assertAction(action);
+      cloud?.assertAction(action,{id,auditId:el.dataset.audit||(["resume","delete-draft","confirm-delete"].includes(action)?id:activeId)});
       if(action==='account'){$('#sidebar')?.classList.remove('open');cloud?.showAccount();return;}
       if (action === "report-videos") {
         await exportVideos(lastReport || []);
@@ -1057,16 +1091,29 @@ async function boot() {
         render();
       } else if (action === "config-add" || action === "config-edit")
         configForm(id);
+      else if(action==='config-delete')await confirmCatalogRetirement(id);
+      else if(action==='config-confirm-delete'){
+        const pending=pendingCatalogRetirement;
+        if(!pending||pending.id!==id||pending.collection!==configTab)throw Error('Volvé a verificar el elemento antes de confirmar.');
+        el.disabled=true;
+        if(cloud){
+          const result=await cloud.catalogRetirement({kind:{branches:'branch',sectors:'sector',controls:'control'}[configTab],id,expected_revision:pending.preview.revision,acknowledged_drafts:pending.preview.draft_count});
+          if(result.conflict||result.requires_confirmation){await confirmCatalogRetirement(id,result);toast('El estado compartido cambió. Revisá el impacto actualizado y confirmá otra vez.',true);return;}
+          data=await readData();
+        }else{retireCatalog(data,configTab,id);await save();}
+        pendingCatalogRetirement=null;closeModal();render();toast('Elemento eliminado. Sus referencias históricas se conservan.');
+      }
       else if (action === "config-toggle") {
         if (configTab !== "branches")
           rememberChecklist(data, "Cambio de estado manual");
         const x = data[configTab].find((x) => x.id === id);
+        if(x.deletedAt)throw Error("El elemento está eliminado y no puede reactivarse.");
         x.active = !x.active;
         if (configTab !== "branches") data.checklistVersion++;
         await save();
         render();
       } else if (action === "reorder") {
-        const arr = [...data[configTab]].sort((a, b) => a.order - b.order),
+        const arr = data[configTab].filter(x=>!x.deletedAt).sort((a, b) => a.order - b.order),
           index = arr.findIndex((x) => x.id === id),
           other = index + Number(el.dataset.dir);
         if (arr[other]) {
@@ -1081,7 +1128,7 @@ async function boot() {
         modal(
           "Control extraordinario",
           `<form id="extra-form"><label>Sector *<select name="sectorId" required>${data.sectors
-            .filter((s) => s.active)
+            .filter(catalogAvailable)
             .map((s) => option(s.id, s.name))
             .join(
               "",
@@ -1309,6 +1356,7 @@ async function boot() {
           : "El navegador no concedió persistencia. Mantené respaldos externos.";
       }
     } catch (err) {
+      el.disabled=false;
       if (err.name !== "AbortError")
         toast(err.message || "Ocurrió un error.", true);
     }
@@ -1417,6 +1465,7 @@ async function boot() {
       } else if (form.id === "config-form") {
         const x = Object.fromEntries(f),
           id = form.dataset.id;
+        if(id&&data[configTab].find(x=>x.id===id)?.deletedAt)throw Error("El elemento eliminado no puede editarse.");
         x.name = x.name.trim();
         if (!x.name) throw Error("Ingresá un nombre.");
         if (
@@ -1451,7 +1500,7 @@ async function boot() {
         render();
       } else if (form.id === "extra-form") {
         const sector = data.sectors.find((s) => s.id === f.get("sectorId"));
-        if (!sector) throw Error("Primero creá un sector.");
+        if (!catalogAvailable(sector)) throw Error("Elegí un sector activo que no esté eliminado.");
         const name = f.get("name").trim();
         if (!name) throw Error("Ingresá un nombre.");
         audit().items.push({
@@ -1486,6 +1535,7 @@ async function boot() {
   });
   document.addEventListener("input", (e) => {
     const el = e.target;
+    if(el.id==="catalog-search"){catalogFilters[configTab].query=el.value;renderCatalogList();return;}
     if (el.dataset.videoDesc) {
       const i = audit().items.find((i) => i.id === el.dataset.item);
       i.videos.find((v) => v.id === el.dataset.videoDesc).description =
@@ -1528,6 +1578,7 @@ async function boot() {
   });
   document.addEventListener("change", async (e) => {
     const el = e.target;
+    if(el.id==="catalog-state"){catalogFilters[configTab].state=el.value;renderCatalogList();return;}
     try {
       if (el.dataset.videoUpload) {
         const a = audit(),

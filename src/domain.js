@@ -1,3 +1,4 @@
+import {catalogAvailable} from './catalog.js';
 import {
   rootControlId,
   controlsEquivalent,
@@ -67,13 +68,15 @@ export function initialData() {
   };
 }
 export function createAudit(data, fields) {
+  const branch=data.branches.find(b=>b.id===fields.branchId);
+  if(branch?.deletedAt||branch?.active===false)throw Error("La sucursal fue desactivada o eliminada. Elegí una sucursal activa.");
   const id = uid();
   const controls = data.controls
     .filter(
       (c) =>
-        c.active &&
+        catalogAvailable(c) &&
         rootControlId(data, c.id) === c.id &&
-        data.sectors.some((s) => s.id === c.sectorId && s.active) &&
+        data.sectors.some((s) => s.id === c.sectorId && catalogAvailable(s)) &&
         (!c.branchIds?.length || c.branchIds.includes(fields.branchId)),
     )
     .sort(

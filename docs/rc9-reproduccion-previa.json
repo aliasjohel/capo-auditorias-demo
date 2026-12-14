@@ -1,0 +1,19 @@
+{
+  "baseline_navigation_source_commit": "62b8d58",
+  "baseline_release": "2.0.0-rc.8",
+  "environment": "isolated browser with mocked Supabase, 393px",
+  "performed_before_navigation_fix": true,
+  "reproduced": true,
+  "steps": [
+    "Auditor opens an existing draft owned by another account in the list",
+    "Delete icon is visible; confirm removal",
+    "Local write rejects foreign-record mutation",
+    "Close dialog and choose Home; prior save rejection prevents navigation"
+  ],
+  "hosted_writes": 0,
+  "fixed_regression_cases": [
+    "admin mobile navigation after rejected operations and draft archive",
+    "auditor mobile hidden deletion, denied action and revoked ownership while editing",
+    "direction mobile denied action and subsequent navigation"
+  ]
+}
