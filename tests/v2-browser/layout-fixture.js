@@ -1,11 +1,12 @@
 import {expect} from "@playwright/test";
 export const user="10000000-0000-4000-8000-000000000001";
-export async function mock(context, role = "admin", accountId=user, accountEmail="synthetic@example.test") {
+export async function mock(context, role = "admin", accountId=user, accountEmail="synthetic@example.test",shared=null) {
   const user=accountId;
   const outbound = [];
-  const records = [];
-  const branchAccess = [];
-  const files = new Map();
+  const records = shared?.records||[];
+  const branchAccess = shared?.branchAccess||[];
+  const files = shared?.files||new Map();
+  const profile={ user_id:user,display_name:'Cuenta sintética',role,active:true };
   const managed=[{id:user,first_name:'Admin',last_name:'Prueba',display_name:'Admin Prueba',email:'admin@example.test',role:'admin',active:true,branches:[],status:'Activo',last_sign_in_at:null}];
   await context.routeWebSocket(/supabase\.co/, (ws) => ws.close());
   await context.route("https://**/*", async (route) => {
@@ -89,7 +90,7 @@ export async function mock(context, role = "admin", accountId=user, accountEmail
     else if (url.pathname === "/rest/v1/rpc/capo_access_state") value={required:false};
     else if (url.pathname === "/rest/v1/capo_members")
       value = [
-        { user_id: user, display_name: "Cuenta sintética", role, active: true },
+        profile,
       ];
     else if (url.pathname === "/rest/v1/capo_branch_access") value = branchAccess;
     else if (url.pathname === "/rest/v1/capo_records") value = records.filter(r=>['kind','id'].every(k=>!url.searchParams.has(k)||url.searchParams.get(k)==='eq.'+r[k]));
@@ -118,7 +119,7 @@ export async function mock(context, role = "admin", accountId=user, accountEmail
     else throw Error("Solicitud no prevista en prueba local: " + url.pathname);
     return route.fulfill({ status: 200, json: value });
   });
-  return { outbound, records, branchAccess, managed };
+  return { outbound, records, branchAccess, managed, profile, files };
 }export async function login(page,workspace=true) {
   await page.getByLabel("Correo electrónico").fill("synthetic@example.test");
   await page

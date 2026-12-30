@@ -313,7 +313,9 @@ async function boot() {
     }
     a.updatedAt = now();
     a.revision++;
-    save().catch(() => {});
+    const task=save();
+    task.catch(() => {});
+    return task;
   }
   function antecedentSelector(i, previous) {
     if (i.relation === "new") return "";
@@ -440,7 +442,7 @@ async function boot() {
   function newForm() {
     newAuditIdentity=cloud ? {user_id:cloud.profile.user_id,display_name:cloud.profile.display_name,active:cloud.profile.active} : null;
     return `${heading("REGISTRO DE VISITA", "Iniciar control", "Completá los datos de la visita para comenzar el checklist.")}<div class="form-layout"><form id="new-audit" class="card padded"><h2>Datos de la auditoría</h2><p class="muted">Los campos con * son obligatorios.</p><div class="form-grid"><label class="full">Sucursal *<select name="branchId" required><option value="">Seleccioná una sucursal</option>${data.branches
-      .filter(catalogAvailable)
+      .filter(b=>catalogAvailable(b)&&(!cloud||cloud.canAuditBranch(b.id)))
       .map((b) => option(b.id, `${b.code ? b.code + " · " : ""}${b.name}`))
       .join(
         "",
@@ -985,8 +987,7 @@ async function boot() {
         const image = pad.capture(),signature={data:image,name,signedAt:now()};
         if(signatureTarget.sectorId)setSectorSignature(audit(),signatureTarget.sectorId,signature);
         else audit().managerSignature = signature;
-        touch(true);
-        await saveQueue;
+        await touch(true);
         closeModal();
         render();
         toast("Firma guardada en la auditoría.");

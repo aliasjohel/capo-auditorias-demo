@@ -67,7 +67,7 @@ export async function mountUsers(root, { request, currentUser, branches }) {
     const visible=filterUsers(users,query,state);
     root.querySelector("#user-result-count").textContent=`${visible.length} usuario(s) · ${users.length} en total`;
     root.querySelector("#users-list").innerHTML =
-      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${visible.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : esc(u.branches.filter(p=>!branches.find(b=>b.id===p.branch_id)?.testData).map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${userActions(u)}</td></tr>`).join("")}</tbody></table></div>`;
+      `<div class="table-scroll"><table><thead><tr><th>Nombre y apellido</th><th>Correo</th><th>Rol</th><th>Sucursales</th><th>Estado</th><th>Último acceso</th><th>Acciones</th></tr></thead><tbody>${visible.map((u) => `<tr><td data-label="Nombre y apellido">${esc(u.display_name)}</td><td data-label="Correo">${esc(u.email)}</td><td data-label="Rol">${roles[u.role]}</td><td data-label="Sucursales">${u.role === "admin" ? "Todas (Administrador)" : u.all_branches ? `Todas las sucursales activas<small>Consulta${u.role==='auditor'&&u.all_can_audit?' · Auditorías propias':''}${u.all_can_report?' · Informes':''}</small>` : esc(u.branches.filter(p=>!branches.find(b=>b.id===p.branch_id)?.testData).map((p) => branches.find((b) => b.id === p.branch_id)?.name || "Sucursal archivada").join(", ") || "Sin sucursales asignadas")}</td><td data-label="Estado">${esc(u.status)}${u.temporary_required ? `<small class="temporary-expiry">Vencimiento: ${esc(new Date(u.temporary_expires_at).toLocaleString())}</small>` : ""}</td><td data-label="Último acceso">${u.last_sign_in_at ? esc(new Date(u.last_sign_in_at).toLocaleString()) : "Sin acceso registrado"}</td><td data-label="Acciones" class="user-actions">${userActions(u)}</td></tr>`).join("")}</tbody></table></div>`;
     root
       .querySelectorAll("[data-user-edit]")
       .forEach(
@@ -133,38 +133,30 @@ export async function mountUsers(root, { request, currentUser, branches }) {
       )
       .join(
         "",
-      )}</select></label></div><label class="checkbox"><input name="active" type="checkbox" ${!user || user.active ? "checked" : ""}> Usuario activo</label><p id="role-description"></p><fieldset id="branch-permissions"><legend>Permisos por sucursal</legend><label class="checkbox"><input type="checkbox" id="all-branches"> Seleccionar todas las sucursales actuales</label>${branches.filter(catalogAvailable)
+      )}</select></label></div><label class="checkbox"><input name="active" type="checkbox" ${!user || user.active ? "checked" : ""}> Usuario activo</label><p id="role-description"></p><fieldset id="branch-permissions"><legend>Permisos por sucursal</legend><label class="checkbox"><input type="checkbox" id="all-branches" name="all_branches" ${user?.all_branches?"checked":""}> Acceso a todas las sucursales</label><p>Incluye automáticamente las nuevas sucursales activas. Desactivá esta opción para usar las asignaciones individuales conservadas.</p><fieldset id="global-permissions"><legend>Permisos para todas las sucursales activas</legend><p>Consulta habilitada al activar el acceso general.</p><label class="checkbox"><input type="checkbox" name="all_can_audit" ${user?.all_can_audit?"checked":""}> Realizar auditorías en todas las sucursales</label><label class="checkbox"><input type="checkbox" name="all_can_report" ${user?.all_can_report?"checked":""}> Emitir informes de todas las sucursales</label></fieldset><fieldset id="individual-permissions"><legend>Asignaciones individuales</legend>${branches.filter(catalogAvailable)
       .map((b) => {
         const p = user?.branches.find((p) => p.branch_id === b.id);
         return `<fieldset><legend>${esc(b.name)}</legend><label class="checkbox"><input type="checkbox" name="branch" value="${b.id}" ${p ? "checked" : ""}> Consultar sucursal</label><label class="checkbox"><input type="checkbox" name="audit:${b.id}" ${p?.can_audit ? "checked" : ""}> Realizar auditorías</label><label class="checkbox"><input type="checkbox" name="report:${b.id}" ${p?.can_report ? "checked" : ""}> Emitir informes</label></fieldset>`;
       })
       .join(
         "",
-      )}</fieldset><p>${user ? "Los cambios de rol y permisos se comprueban en el servidor." : "El alta es privada y manual mientras no haya SMTP. Se generará una contraseña temporal con cambio obligatorio; no se enviará ningún correo."}</p><div class="form-footer"><button type="button" id="user-cancel" class="secondary">Cancelar</button><button class="primary" type="submit">${user ? "Guardar usuario" : "Crear usuario y contraseña temporal"}</button></div><p role="status" id="user-form-message"></p></form>`;
+      )}</fieldset></fieldset><p>${user ? "Los cambios de rol y permisos se comprueban en el servidor." : "El alta es privada y manual mientras no haya SMTP. Se generará una contraseña temporal con cambio obligatorio; no se enviará ningún correo."}</p><div class="form-footer"><button type="button" id="user-cancel" class="secondary">Cancelar</button><button class="primary" type="submit">${user ? "Guardar usuario" : "Crear usuario y contraseña temporal"}</button></div><p role="status" id="user-form-message"></p></form>`;
     const form = editor.querySelector("form");
     const role = () => {
-      const admin = form.elements.role.value === "admin",
-        direction = form.elements.role.value === "direction";
-      form.querySelector("#branch-permissions").disabled = admin;
-      form.querySelector("#role-description").textContent = admin
-        ? "Administrador puede gestionar usuarios y todas las sucursales."
-        : direction
-          ? "Dirección consulta información y emite los informes autorizados; no edita auditorías."
-          : "Auditor trabaja en sus propias auditorías de las sucursales habilitadas.";
-      for (const input of form.querySelectorAll('[name^="audit:"]')) {
-        input.disabled = direction;
-        if (direction) input.checked = false;
-      }
+      const admin = form.elements.role.value === 'admin', direction = form.elements.role.value === 'direction';
+      form.querySelector('#branch-permissions').disabled = admin;
+      form.querySelector('#role-description').textContent = admin
+        ? 'Administrador puede gestionar usuarios y todas las sucursales.'
+        : direction ? 'Dirección consulta información y emite los informes autorizados; no edita auditorías.'
+        : 'Auditor trabaja en sus propias auditorías de las sucursales habilitadas.';
+      const all=form.elements.all_branches.checked;
+      form.querySelector('#global-permissions').disabled=!all;
+      form.querySelector('#individual-permissions').disabled=all;
+      for(const input of form.querySelectorAll('[name^="audit:"],[name="all_can_audit"]'))input.disabled=direction;
     };
-    form.elements.role.onchange = role;
+    form.elements.role.onchange=role;
+    form.elements.all_branches.onchange=role;
     role();
-    form.querySelector("#all-branches").onchange = (e) =>
-      form.querySelectorAll("[name=branch]").forEach((b) => {
-        b.checked = e.target.checked;
-        form.elements["audit:" + b.value].checked =
-          e.target.checked && form.elements.role.value === "auditor";
-        form.elements["report:" + b.value].checked = e.target.checked;
-      });
     form.querySelector("#user-cancel").onclick = () => {
       editor.hidden = true;
       editor.innerHTML = "";
@@ -182,14 +174,16 @@ export async function mountUsers(root, { request, currentUser, branches }) {
           email: data.get("email"),
           role: data.get("role"),
           active: data.has("active"),
-          branches: [...(user?.branches||[]).filter(p=>!branches.some(b=>b.id===p.branch_id&&catalogAvailable(b))),...data
-            .getAll("branch")
-            .map((branch_id) => ({
+          all_branches: form.elements.all_branches.checked,
+          all_can_audit: data.get('role')==='auditor' && form.elements.all_can_audit.checked,
+          all_can_report: form.elements.all_can_report.checked,
+          branches: [...(user?.branches||[]).filter(p=>!branches.some(b=>b.id===p.branch_id&&catalogAvailable(b))),...[...form.querySelectorAll('[name="branch"]')].filter(b=>b.checked)
+            .map(({value:branch_id}) => ({
               branch_id,
               can_audit:
                 data.get("role") === "auditor" &&
-                data.has("audit:" + branch_id),
-              can_report: data.has("report:" + branch_id),
+                form.elements["audit:" + branch_id].checked,
+              can_report: form.elements["report:" + branch_id].checked,
             }))],
         };
       try {

@@ -217,6 +217,9 @@ export function makeAdminHandler({ getEnv, createClient }) {
               active: m.active,
               deleted_at: m.deleted_at || null,
               auth_blocked: !!u.banned_until && new Date(u.banned_until).getTime()>Date.now(),
+              all_branches: !!m.all_branches,
+              all_can_audit: !!m.all_can_audit,
+              all_can_report: !!m.all_can_report,
               branches: access.filter((a) => a.user_id === m.user_id),
               temporary_required: !!t?.required,
               temporary_expires_at: t?.expires_at,
@@ -298,6 +301,9 @@ export function makeAdminHandler({ getEnv, createClient }) {
           return response(200, { ok: true, active: body.active });
         }
         if (body.action !== "reset-password") {
+          if (['all_branches','all_can_audit','all_can_report'].some(k=>body[k]!==undefined && typeof body[k]!=='boolean') ||
+            (body.all_branches!==undefined && ['all_can_audit','all_can_report'].some(k=>typeof body[k]!=='boolean')))
+            return response(400,{error:'Alcance de sucursales inválido.'});
           if (
             !["admin", "auditor", "direction"].includes(body.role) ||
             typeof body.active !== "boolean" ||
@@ -413,7 +419,13 @@ export function makeAdminHandler({ getEnv, createClient }) {
             ...b,
             can_audit: body.role === "auditor" && b.can_audit,
           }));
-          const result = await caller.rpc("capo_set_member", {
+          const scope = body.all_branches===undefined ? {} : {
+            all_branches:body.all_branches,
+            all_can_audit:body.role==='auditor' && body.all_can_audit,
+            all_can_report:body.all_can_report,
+          };
+          const result = await caller.rpc(body.all_branches===undefined ? "capo_set_member" : "capo_set_member_access", {
+            ...scope,
             target,
             display: body.first_name.trim() + " " + body.last_name.trim(),
             member_role: body.role,

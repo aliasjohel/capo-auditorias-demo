@@ -21,6 +21,13 @@ function fixture(role='admin',expired=false,temporary=role!=='admin',options={})
 }
 const request=body=>new Request(origin+'/capo-admin',{method:'POST',headers:{Origin:origin,Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify(body)});
 const create={action:'create',first_name:'Nombre',last_name:'Apellido',email:'personal@example.org',role:'auditor',active:true,branches:[{branch_id:branch,can_audit:true,can_report:true}]};
+
+test('acceso global explícito se valida y se guarda en RPC protegido; Dirección no puede auditar',async()=>{
+ const f=fixture();assert.equal((await f.handler(request({...create,action:'update',target:other,all_branches:true,all_can_audit:true,all_can_report:false}))).status,200);
+ assert.deepEqual(f.calls.find(c=>c.name==='capo_set_member_access').args,{target:other,display:'Nombre Apellido',member_role:'auditor',enabled:true,branches:create.branches,all_branches:true,all_can_audit:true,all_can_report:false});
+ const d=fixture();assert.equal((await d.handler(request({...create,role:'direction',all_branches:true,all_can_audit:true,all_can_report:true}))).status,200);assert.equal(d.calls.find(c=>c.name==='capo_set_member_access').args.all_can_audit,false);
+ const invalid=fixture();assert.equal((await invalid.handler(request({...create,all_branches:'true'}))).status,400);assert.equal(invalid.calls.length,0);
+});
 test('altas manuales: secreto generado en servidor, cambio requerido antes de permisos y respuesta no cacheable',async()=>{
  const f=fixture(),r=await f.handler(request(create)),value=await r.json();assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');assert.match(value.temporary_password,/^[0-9a-f]{48}$/);
  assert.ok(f.calls.findIndex(c=>c.name==='issue')<f.calls.findIndex(c=>c.name==='capo_set_member'));

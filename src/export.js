@@ -248,6 +248,14 @@ export async function workbook(audits, { data: context } = {}) {
     row.height=150;
     await addImage(sig.data,columns.length,row.number);
   }
+  // A visit with no intervention rows still has its own manager signature.
+  for(const a of audits){
+    if(!a.managerSignature || records.some(r=>r.a.id===a.id))continue;
+    const sig=a.managerSignature;
+    const row=ws.addRow({Fecha:excelDate(a.date),Sucursal:a.branch.name,Auditor:a.auditor,"Control realizado":"Firma del encargado · sin controles con intervención","Aclaración de firma":sig.name,"Fecha y hora de firma":localDateTime(sig.signedAt),"Firma del encargado":"Firma del encargado"});
+    row.height=150;
+    await addImage(sig.data,25,row.number);
+  }
   ws.columns.forEach(
     (c, n) =>
       (c.numFmt =

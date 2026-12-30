@@ -1,5 +1,6 @@
 import { keyOf, canWrite, equal } from "./model.js";
 import { mediaWire, hydrateRecord, withoutMedia, sha256 } from "./media.js";
+import {effectiveBranches} from './permissions.js';
 const checked = (result) => {
   if (result.error) throw result.error;
   return result.data;
@@ -29,14 +30,15 @@ export class SupabaseRemote {
       throw Object.assign(Error("Cuenta desactivada o sin autorización."), {
         code: "CAPO_UNAUTHORIZED",
       });
+    const assigned = checked(await this.client.from('capo_branch_access').select('*').eq('user_id',user.id));
+    const branches=[];
+    if(profile.all_branches)for(let offset=0;;offset+=200){
+      const page=checked(await this.client.from('capo_records').select('*').eq('kind','branch').order('id').range(offset,offset+199));
+      branches.push(...page);if(page.length<200)break;
+    }
     return {
       ...profile,
-      branches: checked(
-        await this.client
-          .from("capo_branch_access")
-          .select("*")
-          .eq("user_id", user.id),
-      ),
+      branches: effectiveBranches(profile,assigned,branches),
     };
   }
   async pull() {
@@ -109,6 +111,8 @@ export class SupabaseRemote {
         { event: "*", schema: "public", table: "capo_records" },
         callback,
       )
+      .on('postgres_changes',{event:'*',schema:'public',table:'capo_members'},callback)
+      .on('postgres_changes',{event:'*',schema:'public',table:'capo_branch_access'},callback)
       .subscribe();
     return () => this.client.removeChannel(channel);
   }
@@ -275,12 +279,18 @@ export class SyncEngine {
         await this.store.accept(operation, result.record);
         v = await this.store.get();
         }catch(error){
-          if(error.code!=='42501')throw error;
+          if(error.code!=='42501' && Number(error.statusCode??error.status)!==403)throw error;
           // Confirm the account itself is still authorized before separating a
           // rejected operation. An expired/revoked session must keep its queue.
           this.store.profile=await this.remote.profile();
-          await this.store.reject(operation,error.message||'Operación rechazada por permisos del servidor.');
-          rejected++;v=await this.store.get();
+          if(operation.kind==='audit' && !operation.deleted){
+            // A branch grant may be restored later. Keep the same operation,
+            // signature bytes and dependencies available for a safe retry.
+            retained++;v=await this.store.get();
+          }else{
+            await this.store.reject(operation,error.message||'Operación rechazada por permisos del servidor.');
+            rejected++;v=await this.store.get();
+          }
         }
       }
       if (this.stopped) return;

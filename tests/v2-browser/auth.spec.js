@@ -174,7 +174,9 @@ test('Gestión de usuarios visible tras Configuración: alta, sucursales, secret
   await page.getByRole('button',{name:'Crear usuario',exact:true}).click();
   await page.getByLabel('Nombre',{exact:true}).fill('Persona');await page.getByLabel('Apellido',{exact:true}).fill('Sintética');
   await page.getByLabel('Correo electrónico',{exact:true}).fill('personal@example.test');
-  await page.getByLabel('Seleccionar todas las sucursales actuales').check();
+  await page.getByLabel('Consultar sucursal',{exact:true}).check();
+  await page.getByLabel('Realizar auditorías',{exact:true}).check();
+  await page.getByLabel('Emitir informes',{exact:true}).check();
   await page.getByRole('button',{name:'Crear usuario y contraseña temporal'}).click();
   await expect(page.getByRole('dialog')).toContainText('Se muestra una sola vez');
   expect(await page.getByLabel('Contraseña temporal',{exact:true}).inputValue()).toBe('synthetic-private-temporary-password');

@@ -159,7 +159,7 @@ test("informes individuales y generales conservan dos firmas; extractos no filtr
   const empty = structuredClone(a);
   empty.items = [];
   const emptyWb = await workbook([empty]);
-  assert.equal(emptyWb.worksheets[0].getImages().length, 2);
+  assert.equal(emptyWb.worksheets[0].getImages().length, 3);
   assert.equal(JSON.stringify(d),original,'HTML, Excel y PDF no modifican firmas ni datos originales');
 });
 test("resolución se muestra en el propio control sin copiar nombres o crear registros", () => {

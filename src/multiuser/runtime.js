@@ -27,6 +27,8 @@ import { CANDIDATE_RELEASE } from './release.js';
 import {mountUsers} from './users.js';
 import {settleAccount} from './account.js';
 import {conflictPresentation} from './conflicts.js';
+import {canEditOwnedAudit} from './permissions.js';
+import {recoverableAudits} from './rejected.js';
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -337,11 +339,29 @@ export async function enterWorkspace() {
       "CAPO-recuperacion-cuenta.json",
     );
   }
-  function showRecovery() {
+  async function showRecovery() {
+    const retained=recoverableAudits(await store.get());
     const d = dialog(
       "Recuperación de cambios pendientes",
       `<p>Esta copia conserva la cola de envío, los conflictos, sus versiones y las evidencias originales de tu cuenta. No contiene contraseñas ni tokens de acceso. Puede ocupar mucho espacio: guardala protegida fuera del navegador.</p><button class="primary" id="capo-recovery-export">Descargar copia de recuperación</button><hr><p>Restaurá únicamente una copia del mismo proyecto y cuenta. Se verifica su integridad; los cambios se sincronizarán cuando haya conexión y autorización, manteniendo la detección de conflictos. Antes se descarga una copia del estado actual.</p><input type="file" id="capo-recovery-file" accept="application/json"><button class="secondary" id="capo-recovery-import">Validar y restaurar</button>`,
     );
+    if(retained.length){
+      const section=document.createElement('section');section.className='card padded';
+      section.innerHTML=`<h3>Auditorías conservadas por permisos</h3><p>Verificá los permisos con conexión y reintentá la auditoría que corresponda. Se descarga una copia antes de reponerla en la cola. Si el servidor tiene cambios, se conservarán ambas versiones para revisar el conflicto.</p>${retained.map(r=>{const p=(r.related?.at(-1)||r.operation).payload;return `<article><p>${esc(p.date||'')} · ${esc(p.responsible||'Sin responsable indicado')} · ${esc(r.operation.branch_id)} · ${p.managerSignature?1:0} firma del encargado · ${p.sectorSignatures?.length||0} firma(s) del auditor</p><button class="secondary" data-retry-audit="${esc(r.operation.operation_id)}">Reintentar auditoría conservada</button></article>`;}).join('')}`;
+      d.querySelector('.modal-body').insertBefore(section,d.querySelector('#capo-modal-close'));
+      section.querySelectorAll('[data-retry-audit]').forEach(button=>button.onclick=async()=>{
+        button.disabled=true;
+        try{
+          if(!navigator.onLine)throw Error('Conectate para verificar los permisos antes de recuperar.');
+          await hooks.flush?.();await engine.run();await recoveryDownload();
+          await store.retryRejectedAudit(button.dataset.retryAudit);await engine.run();
+          // An open editor deliberately holds its original view during sync.
+          // Reopen the workspace so that view cannot mask a recovered signature
+          // or later write its stale, unsigned copy over the recovered record.
+          await engine.stop();location.reload();
+        }catch(e){d.querySelector('#cloud-message').textContent=e.message;button.disabled=false;}
+      });
+    }
     d.querySelector("#capo-recovery-export").onclick = async () => {
       try {
         await recoveryDownload();
@@ -589,9 +609,11 @@ export async function enterWorkspace() {
       }else assertReportVisible(audits,Object.values((await store.get()).base).filter(r=>r.test_data));
     },
     canEditAudit(id){
-      const owner=store.cachedBase?.['audit:'+id]?.created_by||(store.cachedPending?.some(p=>p.kind==='audit'&&p.id===id&&p.expected_revision===0)?store.user:null);
-      return store.profile.active&&(store.profile.role==='admin'||(store.profile.role==='auditor'&&owner===store.user));
+      const base=store.cachedBase?.['audit:'+id],pending=store.cachedPending?.find(p=>p.kind==='audit'&&p.id===id);
+      const owner=base?.created_by||(pending?.expected_revision===0?store.user:null);
+      return canEditOwnedAudit(store.profile,store.user,base||pending,owner);
     },
+    canAuditBranch(id){return store.profile.active&&(store.profile.role==='admin'||(store.profile.role==='auditor'&&store.profile.branches?.some(b=>b.branch_id===id&&b.can_audit)));},
     assertAction(action,{auditId}={}) {
       if(['delete-draft','confirm-delete'].includes(action)&&store.profile.role!=='admin')throw Error('Solo un Administrador puede eliminar auditorías.');
       const mutations=new Set(['resume','review','finish','extra','sign-sector','confirm-sector-signature','remove-sector-signature','sign-manager','confirm-signature','resolution','history-resolution','dictate','confirm-speech','remove-photo','video-remove','link-history']);

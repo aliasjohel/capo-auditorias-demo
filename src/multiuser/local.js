@@ -1,5 +1,6 @@
 import { cleanData, changesOf, canWrite, keyOf, dataOf, recordsOf, equal } from "./model.js";
 import { accountDatabaseName } from "../../supabase/functions/_shared/capo-project.js";
+import {recoverableAudits} from './rejected.js';
 import {
   createRecovery,
   validateRecovery,
@@ -269,6 +270,23 @@ export class AccountStore {
       v.pending=v.pending.filter(p=>keyOf(p)!==key);
       v.conflicts=v.conflicts.filter(c=>keyOf(c.operation)!==key);
     });
+  }
+  async retryRejectedAudit(id) {
+    await this.mutate(v=>{
+      const resolution=recoverableAudits(v).find(r=>r.operation.operation_id===id);
+      if(!resolution)throw Error('No hay una auditoría conservada disponible para reintentar.');
+      const key=keyOf(resolution.operation),operations=resolution.related?.length?resolution.related:[resolution.operation];
+      if(v.pending.some(p=>keyOf(p)===key)||v.conflicts.some(c=>keyOf(c.operation)===key))
+        throw Error('Ya hay cambios o conflictos para esta auditoría. Revisalos antes de recuperar otra versión.');
+      const owner=v.base[key]?.created_by||resolution.remote?.created_by;
+      if(operations.some(p=>!canWrite(this.profile,p))||(this.profile.role==='auditor'&&owner&&owner!==this.user))
+        throw Error('La sucursal todavía no permite editar esta auditoría. El administrador debe revisar la asignación.');
+      // Keep original operation IDs, revisions, dependencies and bytes. Server
+      // receipts/CAS either confirm the exact request or retain both versions.
+      v.pending.push(...structuredClone(operations));
+      resolution.retriedAt=new Date().toISOString();
+    });
+    this.onchange?.();
   }
   async claim(id) {
     const value = await this.mutate((v) => {

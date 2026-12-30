@@ -6,10 +6,10 @@ test('rechazo local conserva copia y repara solo los registros prohibidos, sin p
  let denial;try{await store.write(data,data.token);}catch(e){denial=e;}assert.equal(denial.code,'CAPO_FORBIDDEN');assert.equal(denial.rejected.length,1);
  await store.preserveRejected(denial.rejected,denial.message);const repaired=repairDeniedChanges(data,denial.rejected);await store.write(repaired,repaired.token);const v=await store.get();assert.equal(v.pending.length,1);assert.equal(v.pending[0].id,own);assert.equal(v.data.audits.find(a=>a.id===foreign).general,'Original ajeno');assert.equal(v.data.audits.find(a=>a.id===own).general,'Cambio válido pendiente');assert.equal(v.resolutions[0].operation.deleted,true);assert.equal((await store.recovery()).workspace.resolutions.length,1);store.lock();
 });
-test('rechazo definitivo del servidor no bloquea otra auditoría; originales quedan en recuperación',async()=>{
+test('rechazo de permisos conserva auditoría en cola sin bloquear otra auditoría',async()=>{
  globalThis.indexedDB=new IDBFactory();const user=crypto.randomUUID(),store=new AccountStore(PROJECT_REF,user,{role:'admin',active:true}),ids=[crypto.randomUUID(),crypto.randomUUID()],rows=new Map();
  await store.reconcile(ids.map(id=>{const r={kind:'audit',id,branch_id:crypto.randomUUID(),payload:{id,branchId:'placeholder',general:'Original'},revision:1,created_by:user};r.payload.branchId=r.branch_id;rows.set(keyOf(r),r);return r;}));
  const d=await store.read();d.audits.forEach(a=>a.general='Cambio');await store.write(d,d.token);
  const remote={profile:async()=>store.profile,pull:async()=>[...rows.values()],commit:async r=>{if(r.id===ids[0])throw Object.assign(Error('Permiso rechazado'),{code:'42501'});const next={...r,revision:2,created_by:user};rows.set(keyOf(r),next);return {record:next};}};
- const engine=new SyncEngine(store,remote,{online:()=>true});await engine.run();const v=await store.get();assert.equal(v.pending.length,0);assert.equal(v.resolutions[0].reason,'Permiso rechazado');assert.equal(v.resolutions[0].related[0].payload.general,'Cambio');assert.equal(v.data.audits.find(a=>a.id===ids[0]).general,'Original');assert.equal(v.data.audits.find(a=>a.id===ids[1]).general,'Cambio');store.lock();
+ const engine=new SyncEngine(store,remote,{online:()=>true});await engine.run();const v=await store.get();assert.equal(v.pending.length,1);assert.equal(v.pending[0].payload.general,'Cambio');assert.equal(v.data.audits.find(a=>a.id===ids[0]).general,'Cambio');assert.equal(v.data.audits.find(a=>a.id===ids[1]).general,'Cambio');store.lock();
 });
